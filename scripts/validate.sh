@@ -12,7 +12,7 @@ K8S_VERSION=1.36.4
 # The schemas, each from a fixed commit so they change only when these lines
 # do. kubeconform's own default reads the Kubernetes ones from master.
 K8S_SCHEMAS=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/9367d1ce1c88b8bbf6ee06d0e80510f26394913f
-# The CRDs: CloudNativePG, KEDA and the Gateway API.
+# The CRDs: CloudNativePG, KEDA, the Gateway API and Argo CD.
 CRDS_CATALOG=https://raw.githubusercontent.com/datreeio/CRDs-catalog/49729e49e8f062933e3716a26540d41b0cd0856c
 
 for t in helm kubeconform; do
@@ -55,6 +55,9 @@ done
 
 step "kubeconform, the platform manifests"
 check "kc platform/namespaces.yaml platform/goaws platform/network-policies platform/postgres platform/routes"
+
+step "kubeconform, what Argo CD's root app reads"
+check "kc bootstrap"
 
 step "kubeconform, the operators' charts with this repo's values"
 check "helm template cnpg cnpg/cloudnative-pg --version $CNPG_VERSION -n cnpg-system -f platform/cnpg/values.yaml | kc -"
