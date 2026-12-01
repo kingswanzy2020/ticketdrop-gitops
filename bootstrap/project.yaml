@@ -1,0 +1,20 @@
+# What the platform's Applications may deploy, and from where. The root app
+# (ticketdrop/terraform/live/gitops-bootstrap) reads this folder; everything
+# else Argo CD installs is an Application added beside this file.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Cluster add-ons, installed from Git
+  # Chart repositories are added here with the Application that needs them.
+  sourceRepos:
+    - https://github.com/kingswanzy2020/ticketdrop-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  # Add-ons bring CRDs, ClusterRoles and webhooks.
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
