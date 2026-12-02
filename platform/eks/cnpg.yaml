@@ -1,0 +1,84 @@
+# CloudNativePG's namespace on EKS and what its operator may reach. In strict
+# mode a pod starts denied (DECISIONS 74), so these come in wave 0, before the
+# cnpg app.
+#
+#   the operator   out to CoreDNS and the Kubernetes API
+#                  in from the Kubernetes API on 9443: its webhooks
+#
+# Not yet: out to the Postgres pods (8000 for their status, 5432), which come
+# after an EBS CSI driver, and in to its metrics on 8080, with Prometheus.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cnpg-system
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: cnpg-system
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: cnpg-system
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Out to the API at its Service address, the first in EKS's service range
+# 172.20.0.0/16, as for KEDA.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-server
+  namespace: cnpg-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudnative-pg
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 172.20.0.1/32
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+# In from the API, which calls the webhooks before it stores a Cluster, Backup,
+# Pooler, Database or ScheduledBackup. Their failurePolicy is Fail, so without
+# this every one of those is refused. The three private subnets, as for KEDA.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-server-to-webhooks
+  namespace: cnpg-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudnative-pg
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.40.0.0/19 }
+        - ipBlock: { cidr: 10.40.32.0/19 }
+        - ipBlock: { cidr: 10.40.64.0/19 }
+      ports:
+        - { protocol: TCP, port: 9443 }

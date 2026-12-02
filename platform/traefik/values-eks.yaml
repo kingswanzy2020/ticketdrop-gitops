@@ -1,0 +1,12 @@
+# Read after values.yaml on EKS only (bootstrap/traefik.yaml).
+
+# Reached from inside the cluster only, until Phase 5 step 4 puts an NLB in
+# front. A LoadBalancer here would make EKS create a Classic Load Balancer that
+# nothing in Terraform knows about, and Argo CD would report Traefik Progressing
+# until it had an address. validate.sh fails if the render has one.
+#
+# service.spec.type, not service.type: this chart ignores service.type without
+# an error, and its default is LoadBalancer.
+service:
+  spec:
+    type: ClusterIP

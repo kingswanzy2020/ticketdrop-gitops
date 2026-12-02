@@ -58,11 +58,22 @@ check "kc platform/namespaces.yaml platform/goaws platform/network-policies plat
 
 step "kubeconform, what Argo CD's root app reads"
 check "kc bootstrap"
+check "kc platform/eks"
+# Each chart version is written twice, here and in lib.sh for Docker Desktop; a
+# mismatch would run two versions.
+for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION; do
+  check "[ \"\$(grep -cx '      targetRevision: ${app#*:}' bootstrap/${app%%:*}.yaml)\" = 1 ]"
+done
 
 step "kubeconform, the operators' charts with this repo's values"
 check "helm template cnpg cnpg/cloudnative-pg --version $CNPG_VERSION -n cnpg-system -f platform/cnpg/values.yaml | kc -"
 check "helm template keda kedacore/keda --version $KEDA_VERSION -n keda -f platform/keda/values.yaml | kc -"
 check "helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml | kc -"
+check "helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml -f platform/traefik/values-eks.yaml | kc -"
+# On EKS a LoadBalancer Service makes AWS create a load balancer that Terraform
+# does not know about, so none until step 4's NLB. grep -c reads to the end; -q
+# would leave early and fail helm on a broken pipe (TROUBLESHOOTING 26).
+check "[ \"\$(helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml -f platform/traefik/values-eks.yaml | grep -c 'type: LoadBalancer')\" = 0 ]"
 
 [ "$failed" -eq 0 ] || fail "$failed check(s) failed"
 step "all valid"

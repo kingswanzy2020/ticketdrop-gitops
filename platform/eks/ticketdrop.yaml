@@ -1,0 +1,10 @@
+# The services' namespace on EKS. Nothing runs here until Phase 6, but KEDA's
+# chart puts a RoleBinding here (watchNamespace), so it must exist first. The
+# services' policies come with them: default-deny and DNS as plain manifests,
+# the rest from the chart (DECISIONS 50).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ticketdrop
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
