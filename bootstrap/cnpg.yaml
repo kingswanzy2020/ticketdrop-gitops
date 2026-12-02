@@ -1,0 +1,40 @@
+# CloudNativePG's operator on EKS; no Postgres yet. Two sources, as for KEDA.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cnpg
+  namespace: argocd
+  annotations:
+    # After its namespace and policies (wave 0).
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://cloudnative-pg.github.io/charts
+      chart: cloudnative-pg
+      # The same as CNPG_VERSION in scripts/lib.sh; validate.sh checks it.
+      targetRevision: 0.29.1
+      helm:
+        # Docker Desktop's release name (DECISIONS 30). The pods' instance
+        # label, which platform/eks/cnpg.yaml selects, is this name.
+        releaseName: cnpg
+        valueFiles:
+          # Shared with Docker Desktop: nothing differs on EKS yet.
+          - $values/platform/cnpg/values.yaml
+    - repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cnpg-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # The Cluster CRD is too large for a client-side apply (DECISIONS 30).
+      - ServerSideApply=true
+    retry:
+      limit: 5

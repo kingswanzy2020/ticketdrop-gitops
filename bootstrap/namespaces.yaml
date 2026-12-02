@@ -1,0 +1,29 @@
+# Wave 0: every add-on's namespace and NetworkPolicies, from platform/eks/. In
+# strict mode a pod starts denied (DECISIONS 74), so a pod's policies must be
+# there before the app that runs it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: namespaces
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    # Deleting this app deletes the namespaces, and everything still in them.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+    targetRevision: main
+    # Only this folder, not platform/ as a whole: those files are Docker
+    # Desktop's (scripts/rebuild.sh).
+    path: platform/eks
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5

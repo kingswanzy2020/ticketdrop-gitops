@@ -1,0 +1,29 @@
+# Wave 1: the Gateway API's Standard CRDs, the same file Docker Desktop applies
+# (DECISIONS 42). Before Traefik, whose chart creates a GatewayClass.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway-api
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+    targetRevision: main
+    path: platform/gateway-api
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # The HTTPRoute CRD is about 429 KB, over what a client-side apply can
+      # store in its annotation.
+      - ServerSideApply=true
+    retry:
+      limit: 5

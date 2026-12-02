@@ -1,0 +1,62 @@
+# Traefik's namespace on EKS and what it may reach. In strict mode a pod starts
+# denied (DECISIONS 74), so these come in wave 0, before the traefik app.
+#
+#   traefik   out to CoreDNS and the Kubernetes API, which it watches for
+#             Gateways, HTTPRoutes and Services
+#
+# Not yet: in on 8000 from the NLB (Phase 5 step 4), and out to the gateway and
+# web Services in ticketdrop (Phase 6). Until then nothing reaches it, and it
+# reaches nothing it routes to.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: traefik
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: traefik
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: traefik
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Out to the API at its Service address, as for KEDA and CloudNativePG.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-server
+  namespace: traefik
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: traefik
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 172.20.0.1/32
+      ports:
+        - { protocol: TCP, port: 443 }

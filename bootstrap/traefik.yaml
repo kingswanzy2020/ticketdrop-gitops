@@ -1,0 +1,41 @@
+# Traefik on EKS: Docker Desktop's values, then the few that differ here.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+  annotations:
+    # After the Gateway API CRDs (wave 1): the chart creates a GatewayClass.
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://traefik.github.io/charts
+      chart: traefik
+      # The same as TRAEFIK_VERSION in scripts/lib.sh; validate.sh checks it.
+      targetRevision: 42.1.3
+      helm:
+        # Docker Desktop's release name, so names and labels are the same.
+        releaseName: traefik
+        # The chart's 25 Traefik CRDs, which nothing here reads (DECISIONS 43).
+        skipCrds: true
+        # In order: the second overrides the first.
+        valueFiles:
+          - $values/platform/traefik/values.yaml
+          - $values/platform/traefik/values-eks.yaml
+    - repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5

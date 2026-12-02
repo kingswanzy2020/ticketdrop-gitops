@@ -1,0 +1,145 @@
+# KEDA's namespace on EKS and what its pods may reach. In strict mode a pod
+# starts denied (DECISIONS 74), so these come in wave 0, before the keda app.
+#
+#   every pod           out to CoreDNS, nothing else in or out
+#   all three           out to the Kubernetes API
+#   metrics-apiserver   in from the Kubernetes API on 6443: the HPA's metrics
+#                       out to the operator on 9666
+#   operator            in from metrics-apiserver on 9666
+#   admission-webhooks  in from the Kubernetes API on 9443
+#
+# Not yet: the operator's way out to SQS and to the Pod Identity agent. Nothing
+# scales on a queue on EKS until the services run there.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keda
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: keda
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: keda
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Out to the API at its Service address, the first in EKS's service range
+# 172.20.0.0/16, as for CoreDNS and Argo CD.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-server
+  namespace: keda
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [keda-operator, keda-operator-metrics-apiserver, keda-admission-webhooks]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 172.20.0.1/32
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+# In from the API. It calls from its network interfaces, which EKS puts in the
+# private subnets at addresses not known in advance, so all three are named.
+# Pods have addresses there too: what keeps them out is TLS and the API's own
+# client certificate, not this.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-server-to-metrics
+  namespace: keda
+spec:
+  podSelector:
+    matchLabels:
+      app: keda-operator-metrics-apiserver
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.40.0.0/19 }
+        - ipBlock: { cidr: 10.40.32.0/19 }
+        - ipBlock: { cidr: 10.40.64.0/19 }
+      ports:
+        - { protocol: TCP, port: 6443 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-server-to-webhooks
+  namespace: keda
+spec:
+  podSelector:
+    matchLabels:
+      app: keda-admission-webhooks
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.40.0.0/19 }
+        - ipBlock: { cidr: 10.40.32.0/19 }
+        - ipBlock: { cidr: 10.40.64.0/19 }
+      ports:
+        - { protocol: TCP, port: 9443 }
+---
+# metrics-apiserver asks the operator for each metric: both ends of the call.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: operator
+  namespace: keda
+spec:
+  podSelector:
+    matchLabels:
+      app: keda-operator
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: keda-operator-metrics-apiserver
+      ports:
+        - { protocol: TCP, port: 9666 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: operator-clients
+  namespace: keda
+spec:
+  podSelector:
+    matchLabels:
+      app: keda-operator-metrics-apiserver
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: keda-operator
+      ports:
+        - { protocol: TCP, port: 9666 }

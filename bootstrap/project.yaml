@@ -6,11 +6,17 @@ kind: AppProject
 metadata:
   name: platform
   namespace: argocd
+  annotations:
+    # Before every Application that names it.
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   description: Cluster add-ons, installed from Git
   # Chart repositories are added here with the Application that needs them.
   sourceRepos:
     - https://github.com/kingswanzy2020/ticketdrop-gitops.git
+    - https://cloudnative-pg.github.io/charts
+    - https://kedacore.github.io/charts
+    - https://traefik.github.io/charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*"
