@@ -1,0 +1,107 @@
+# cert-manager's namespace on EKS and what its pods may reach. In strict mode a
+# pod starts denied (DECISIONS 74), so these come in wave 0, before its app.
+#
+#   every pod    out to CoreDNS, which also answers its DNS-01 check
+#                (platform/cert-manager/values.yaml)
+#   all three    out to the Kubernetes API
+#   controller   out to the Pod Identity agent, and out on 443 to Let's
+#                Encrypt and Route 53, through the NAT
+#   webhook      in from the Kubernetes API on 10250
+#
+# cainjector needs nothing more. Not yet: in to the metrics, with Prometheus.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: cert-manager
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: cert-manager
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-server
+  namespace: cert-manager
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: cert-manager
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 172.20.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+# The controller's AWS credentials, then Let's Encrypt's ACME API and Route 53,
+# neither at a fixed address. Not the VPC, the service range or link-local.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: controller
+  namespace: cert-manager
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/component: controller
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 169.254.170.23/32 }
+      ports:
+        - { protocol: TCP, port: 80 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.40.0.0/16, 172.20.0.0/16, 169.254.0.0/16]
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+# In from the API, from its network interfaces in the private subnets.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-server-to-webhook
+  namespace: cert-manager
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/component: webhook
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.40.0.0/19 }
+        - ipBlock: { cidr: 10.40.32.0/19 }
+        - ipBlock: { cidr: 10.40.64.0/19 }
+      ports:
+        - { protocol: TCP, port: 10250 }

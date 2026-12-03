@@ -1,0 +1,59 @@
+# external-dns's namespace on EKS and what it may reach. In strict mode a pod
+# starts denied (DECISIONS 74), so these come in wave 0, before its app.
+#
+#   external-dns   out to CoreDNS and the Kubernetes API, which it watches for
+#                  HTTPRoutes and Gateways
+#                  out to the Pod Identity agent, and to Route 53 on 443
+#
+# Nothing comes in. Not yet: in to its metrics on 7979, with Prometheus.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: external-dns
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: external-dns
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: external-dns
+  namespace: external-dns
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: external-dns
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock: { cidr: 172.20.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 443 }
+    - to:
+        - ipBlock: { cidr: 169.254.170.23/32 }
+      ports:
+        - { protocol: TCP, port: 80 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.40.0.0/16, 172.20.0.0/16, 169.254.0.0/16]
+      ports:
+        - { protocol: TCP, port: 443 }

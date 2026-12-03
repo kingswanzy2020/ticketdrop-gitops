@@ -1,0 +1,58 @@
+# The AWS Load Balancer Controller on EKS. Two sources: the chart, and this
+# repo, only so that the chart can read its values file as $values.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aws-load-balancer-controller
+  namespace: argocd
+  annotations:
+    # After its NetworkPolicy in kube-system (wave 0), and before Traefik
+    # (wave 3), whose Service it turns into an NLB.
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://aws.github.io/eks-charts
+      chart: aws-load-balancer-controller
+      # The same as AWS_LOAD_BALANCER_CONTROLLER_VERSION in scripts/lib.sh, and
+      # the version of the IAM policy in ticketdrop/terraform/live/cluster/policies.
+      targetRevision: 3.6.3
+      helm:
+        releaseName: aws-load-balancer-controller
+        valueFiles:
+          - $values/platform/aws-load-balancer-controller/values.yaml
+    - repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    # Where its Pod Identity association points (terraform/live/cluster).
+    namespace: kube-system
+  # The chart makes its webhook's certificate when it renders, so each render
+  # has a new one. The first sync applies one matching set; after that, a new
+  # render is not a change.
+  ignoreDifferences:
+    - kind: Secret
+      name: aws-load-balancer-tls
+      namespace: kube-system
+      jsonPointers: [/data]
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions: [".webhooks[].clientConfig.caBundle"]
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions: [".webhooks[].clientConfig.caBundle"]
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      # Without this, a sync would still write the new render's certificate.
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5

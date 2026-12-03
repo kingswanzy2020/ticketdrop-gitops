@@ -1,0 +1,83 @@
+# The smoke test: something to answer at https://smoke.kahmedt.com until the
+# services arrive in Phase 6. whoami replies with the request it received, so
+# the headers show what came through the NLB and Traefik. Its namespace and
+# NetworkPolicies are in platform/eks/smoke.yaml (wave 0).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whoami
+  namespace: smoke
+  labels:
+    app.kubernetes.io/name: whoami
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: whoami
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: whoami
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: whoami
+          # Multi-arch: arm64 on the managed nodes, amd64 if Karpenter's.
+          image: docker.io/traefik/whoami:v1.12.0
+          # Its default, 80, needs root.
+          args: ["--port", "8080"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whoami
+  namespace: smoke
+spec:
+  selector:
+    app.kubernetes.io/name: whoami
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# external-dns makes smoke.kahmedt.com from this hostname.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: whoami
+  namespace: smoke
+spec:
+  parentRefs:
+    - name: ticketdrop
+      namespace: traefik
+      sectionName: https
+  hostnames:
+    - smoke.kahmedt.com
+  rules:
+    - backendRefs:
+        - name: whoami
+          port: 8080

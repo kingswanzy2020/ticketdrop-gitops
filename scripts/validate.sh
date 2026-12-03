@@ -3,7 +3,8 @@
 # the Kubernetes and CRD schemas, with no cluster:
 #   scripts/validate.sh
 # CI runs it on every PR (.github/workflows/ci.yaml). Needs helm, kubeconform
-# and the Helm repos cnpg, kedacore and traefik.
+# and the Helm repos cnpg, kedacore and traefik. The EKS-only charts are read
+# with --repo, so they need no helm repo add.
 
 source "$(dirname "$0")/lib.sh"
 
@@ -12,7 +13,8 @@ K8S_VERSION=1.36.4
 # The schemas, each from a fixed commit so they change only when these lines
 # do. kubeconform's own default reads the Kubernetes ones from master.
 K8S_SCHEMAS=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/9367d1ce1c88b8bbf6ee06d0e80510f26394913f
-# The CRDs: CloudNativePG, KEDA, the Gateway API, Argo CD and Karpenter.
+# The CRDs: CloudNativePG, KEDA, the Gateway API, Argo CD, Karpenter and
+# cert-manager.
 CRDS_CATALOG=https://raw.githubusercontent.com/datreeio/CRDs-catalog/49729e49e8f062933e3716a26540d41b0cd0856c
 
 for t in helm kubeconform; do
@@ -60,9 +62,12 @@ step "kubeconform, what Argo CD's root app reads"
 check "kc bootstrap"
 check "kc platform/eks"
 check "kc platform/karpenter/nodes"
+check "kc platform/front-door"
 # Each chart version is written twice, here and in lib.sh for Docker Desktop; a
 # mismatch would run two versions.
-for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION karpenter:$KARPENTER_VERSION; do
+for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION karpenter:$KARPENTER_VERSION \
+  aws-load-balancer-controller:$AWS_LOAD_BALANCER_CONTROLLER_VERSION \
+  cert-manager:$CERT_MANAGER_VERSION external-dns:$EXTERNAL_DNS_VERSION; do
   check "[ \"\$(grep -cx '      targetRevision: ${app#*:}' bootstrap/${app%%:*}.yaml)\" = 1 ]"
 done
 
@@ -73,10 +78,17 @@ check "helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traef
 # From its OCI registry: no helm repo add.
 check "helm template karpenter oci://public.ecr.aws/karpenter/karpenter --version $KARPENTER_VERSION -n kube-system -f platform/karpenter/values.yaml | kc -"
 check "helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml -f platform/traefik/values-eks.yaml | kc -"
-# On EKS a LoadBalancer Service makes AWS create a load balancer that Terraform
-# does not know about, so none until step 4's NLB. grep -c reads to the end; -q
-# would leave early and fail helm on a broken pipe (TROUBLESHOOTING 26).
-check "[ \"\$(helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml -f platform/traefik/values-eks.yaml | grep -c 'type: LoadBalancer')\" = 0 ]"
+check "helm template aws-load-balancer-controller aws-load-balancer-controller --repo https://aws.github.io/eks-charts --version $AWS_LOAD_BALANCER_CONTROLLER_VERSION -n kube-system -f platform/aws-load-balancer-controller/values.yaml | kc -"
+check "helm template cert-manager cert-manager --repo https://charts.jetstack.io --version $CERT_MANAGER_VERSION -n cert-manager -f platform/cert-manager/values.yaml | kc -"
+check "helm template external-dns external-dns --repo https://kubernetes-sigs.github.io/external-dns --version $EXTERNAL_DNS_VERSION -n external-dns -f platform/external-dns/values.yaml | kc -"
+# On EKS a LoadBalancer Service with no class makes EKS's own controller create
+# a Classic Load Balancer that nothing here knows about. Traefik's must be the
+# one LoadBalancer, with the AWS Load Balancer Controller's class. grep -c reads
+# to the end; -q would leave early and fail helm on a broken pipe
+# (TROUBLESHOOTING 26).
+traefik_eks="helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml -f platform/traefik/values-eks.yaml"
+check "[ \"\$($traefik_eks | grep -c 'type: LoadBalancer')\" = 1 ]"
+check "[ \"\$($traefik_eks | grep -c 'loadBalancerClass: service.k8s.aws/nlb')\" = 1 ]"
 
 [ "$failed" -eq 0 ] || fail "$failed check(s) failed"
 step "all valid"

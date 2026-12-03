@@ -1,0 +1,39 @@
+# external-dns's values, EKS only (bootstrap/external-dns.yaml). For each
+# HTTPRoute hostname under kahmedt.com it writes an alias A record to the NLB,
+# which Traefik copies into the Gateway's status from its Service.
+
+provider:
+  name: aws
+
+env:
+  - name: AWS_DEFAULT_REGION
+    value: us-east-1
+
+sources:
+  - gateway-httproute
+
+domainFilters:
+  - kahmedt.com
+
+# sync: a record is deleted when its route is. aws-down relies on that, so the
+# zone holds nothing pointing at an NLB that is gone.
+policy: sync
+# A TXT record beside each A record marks it as this cluster's, so it never
+# changes a record someone else made.
+registry: txt
+txtOwnerId: ticketdrop
+
+extraArgs:
+  - --aws-zone-type=public
+
+# The name the Pod Identity association names, external-dns/external-dns
+# (terraform/live/cluster/front-door.tf).
+serviceAccount:
+  name: external-dns
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 128Mi

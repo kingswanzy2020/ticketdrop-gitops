@@ -1,12 +1,37 @@
 # Read after values.yaml on EKS only (bootstrap/traefik.yaml).
-
-# Reached from inside the cluster only, until Phase 5 step 4 puts an NLB in
-# front. A LoadBalancer here would make EKS create a Classic Load Balancer that
-# nothing in Terraform knows about, and Argo CD would report Traefik Progressing
-# until it had an address. validate.sh fails if the render has one.
 #
-# service.spec.type, not service.type: this chart ignores service.type without
-# an error, and its default is LoadBalancer.
+# Traefik is the way in from the internet: an NLB in the public subnets, made by
+# the AWS Load Balancer Controller, sends each connection straight to the
+# Traefik pod's address (ip targets), on 8000 (HTTP, redirected) or 8443
+# (HTTPS, the Gateway's listener, platform/front-door/gateway.yaml).
+
 service:
   spec:
-    type: ClusterIP
+    # service.spec.type, not service.type: this chart ignores service.type
+    # without an error.
+    type: LoadBalancer
+    # The AWS Load Balancer Controller's class. Without it EKS's own cloud
+    # controller would make a Classic Load Balancer that nothing here knows
+    # about. validate.sh fails if a LoadBalancer has no class.
+    loadBalancerClass: service.k8s.aws/nlb
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    # To the pod's own VPC address, not through a node port: no kube-proxy hop,
+    # and the pod's NetworkPolicy sees the NLB's addresses as the source.
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+
+ports:
+  web:
+    # 8088 is Docker Desktop's port, taken on the host there. Here it is 80.
+    exposedPort: 80
+    # Every plain HTTP request is sent to HTTPS. The redirect happens in Traefik
+    # before any route, so no route needs an HTTP listener.
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    expose:
+      default: true

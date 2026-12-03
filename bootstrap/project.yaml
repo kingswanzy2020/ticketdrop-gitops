@@ -17,6 +17,9 @@ spec:
     - https://cloudnative-pg.github.io/charts
     - https://kedacore.github.io/charts
     - https://traefik.github.io/charts
+    - https://aws.github.io/eks-charts
+    - https://charts.jetstack.io
+    - https://kubernetes-sigs.github.io/external-dns
     # An OCI registry: written as the Application writes it, with no oci://.
     - public.ecr.aws/karpenter
   destinations:

@@ -1,0 +1,40 @@
+# The smoke test's namespace (platform/front-door/smoke.yaml). In strict mode a
+# pod starts denied (DECISIONS 74), so these come in wave 0, before its app.
+#
+#   whoami   in from Traefik on 8080, and nothing out: it looks nothing up
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: smoke
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: smoke
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: from-traefik
+  namespace: smoke
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: whoami
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - { protocol: TCP, port: 8080 }
