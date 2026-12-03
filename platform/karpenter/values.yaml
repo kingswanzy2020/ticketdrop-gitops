@@ -1,0 +1,31 @@
+# Karpenter's chart values, EKS only (bootstrap/karpenter.yaml). Docker
+# Desktop has no Karpenter.
+
+settings:
+  # The EKS cluster and its interruption queue, both from
+  # ticketdrop/terraform/live/cluster/karpenter.tf.
+  clusterName: ticketdrop
+  interruptionQueue: ticketdrop-karpenter
+
+# The name the Pod Identity association names, kube-system/karpenter.
+serviceAccount:
+  name: karpenter
+
+controller:
+  # Named, so nothing has to reach the instance metadata service for it.
+  env:
+    - name: AWS_REGION
+      value: us-east-1
+  # Two of these run on the two t4g.medium nodes, beside Argo CD and the other
+  # operators. The chart sets none. Memory is mostly its cache of instance
+  # types and prices.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+# The chart's defaults are kept: two replicas on different nodes, never on a
+# node Karpenter launched (karpenter.sh/nodepool DoesNotExist), so it can never
+# remove the node it runs on.

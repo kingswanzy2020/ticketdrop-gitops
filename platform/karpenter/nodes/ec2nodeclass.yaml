@@ -1,0 +1,23 @@
+# How Karpenter's nodes are built. The node role, the subnets' and the
+# security group's discovery tags come from ticketdrop/terraform/live/cluster.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+spec:
+  # The same AL2023 release as the managed node group's ami_release_version
+  # (1.36.5-20261119), so every node runs the same image. A pinned alias
+  # never moves by itself; a new release is a change here.
+  amiSelectorTerms:
+    - alias: al2023@v20261119
+  # Karpenter makes an instance profile for this role, and deletes it with
+  # this EC2NodeClass.
+  role: ticketdrop-karpenter-node
+  # The three private subnets.
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ticketdrop
+  # The node security group the managed nodes use.
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ticketdrop

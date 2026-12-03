@@ -12,7 +12,7 @@ K8S_VERSION=1.36.4
 # The schemas, each from a fixed commit so they change only when these lines
 # do. kubeconform's own default reads the Kubernetes ones from master.
 K8S_SCHEMAS=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/9367d1ce1c88b8bbf6ee06d0e80510f26394913f
-# The CRDs: CloudNativePG, KEDA, the Gateway API and Argo CD.
+# The CRDs: CloudNativePG, KEDA, the Gateway API, Argo CD and Karpenter.
 CRDS_CATALOG=https://raw.githubusercontent.com/datreeio/CRDs-catalog/49729e49e8f062933e3716a26540d41b0cd0856c
 
 for t in helm kubeconform; do
@@ -59,9 +59,10 @@ check "kc platform/namespaces.yaml platform/goaws platform/network-policies plat
 step "kubeconform, what Argo CD's root app reads"
 check "kc bootstrap"
 check "kc platform/eks"
+check "kc platform/karpenter/nodes"
 # Each chart version is written twice, here and in lib.sh for Docker Desktop; a
 # mismatch would run two versions.
-for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION; do
+for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION karpenter:$KARPENTER_VERSION; do
   check "[ \"\$(grep -cx '      targetRevision: ${app#*:}' bootstrap/${app%%:*}.yaml)\" = 1 ]"
 done
 
@@ -69,6 +70,8 @@ step "kubeconform, the operators' charts with this repo's values"
 check "helm template cnpg cnpg/cloudnative-pg --version $CNPG_VERSION -n cnpg-system -f platform/cnpg/values.yaml | kc -"
 check "helm template keda kedacore/keda --version $KEDA_VERSION -n keda -f platform/keda/values.yaml | kc -"
 check "helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml | kc -"
+# From its OCI registry: no helm repo add.
+check "helm template karpenter oci://public.ecr.aws/karpenter/karpenter --version $KARPENTER_VERSION -n kube-system -f platform/karpenter/values.yaml | kc -"
 check "helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml -f platform/traefik/values-eks.yaml | kc -"
 # On EKS a LoadBalancer Service makes AWS create a load balancer that Terraform
 # does not know about, so none until step 4's NLB. grep -c reads to the end; -q

@@ -1,0 +1,47 @@
+# What Karpenter's controller may reach, in kube-system. In strict mode a pod
+# starts denied (DECISIONS 74), so these come in wave 0, before the karpenter
+# app. kube-system itself, and CoreDNS's policy, are made with the cluster.
+#
+#   karpenter   out to CoreDNS and the Kubernetes API
+#               out to the Pod Identity agent, for its AWS credentials
+#               out to AWS's APIs (EC2, SQS, SSM, pricing, EKS, IAM), through
+#               the NAT
+#
+# Nothing comes in: it has no webhooks, and the kubelet's probes are allowed
+# without a rule. Not yet: in to its metrics on 8080, with Prometheus.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: karpenter
+  namespace: kube-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: karpenter
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # The API at its Service address, as for KEDA and CloudNativePG.
+    - to:
+        - ipBlock: { cidr: 172.20.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 443 }
+    # The EKS Pod Identity agent, on every node at this link-local address.
+    - to:
+        - ipBlock: { cidr: 169.254.170.23/32 }
+      ports:
+        - { protocol: TCP, port: 80 }
+    # AWS's public endpoints, which have no fixed addresses. Not the VPC, the
+    # service range or the link-local range, as for Argo CD's repo-server.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.40.0.0/16, 172.20.0.0/16, 169.254.0.0/16]
+      ports:
+        - { protocol: TCP, port: 443 }
