@@ -1,0 +1,36 @@
+# external-dns on EKS. Two sources: the chart, and this repo, only so that the
+# chart can read its values file as $values.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-dns
+  namespace: argocd
+  annotations:
+    # After its namespace and NetworkPolicies (wave 0) and the Gateway API CRDs
+    # (wave 1), which it watches.
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://kubernetes-sigs.github.io/external-dns
+      chart: external-dns
+      # The same as EXTERNAL_DNS_VERSION in scripts/lib.sh; validate.sh checks it.
+      targetRevision: 1.24.0
+      helm:
+        releaseName: external-dns
+        valueFiles:
+          - $values/platform/external-dns/values.yaml
+    - repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: external-dns
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5

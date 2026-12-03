@@ -1,0 +1,43 @@
+# The AWS Load Balancer Controller's values, EKS only
+# (bootstrap/aws-load-balancer-controller.yaml). It has one job here: the NLB
+# for Traefik's Service (platform/traefik/values-eks.yaml). Traefik is the
+# Gateway; this controller makes no ALB and serves no Gateway of its own.
+
+clusterName: ticketdrop
+region: us-east-1
+# The VPC is new each session, so its ID can't be written here. Found by its
+# Name tag (terraform/live/cluster/network.tf), with nothing asked of the
+# instance metadata service.
+vpcTags:
+  Name: ticketdrop
+
+# The name the Pod Identity association names,
+# kube-system/aws-load-balancer-controller (terraform/live/cluster/front-door.tf).
+serviceAccount:
+  name: aws-load-balancer-controller
+
+# One is enough to make and remove one NLB. While it restarts, nothing it made
+# stops working; changes wait. The chart sets no PDB below two.
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+# Traefik's Service names this controller in spec.loadBalancerClass, so the
+# webhook that would add it to every new Service is not needed. Without it, no
+# Service anywhere waits for this controller to be up.
+enableServiceMutatorWebhook: false
+
+# No Ingress here, so no IngressClass for it.
+createIngressClassResource: false
+
+controllerConfig:
+  featureGates:
+    # Both default to on in v3. Traefik is the Gateway, so this controller
+    # leaves Gateways alone.
+    NLBGatewayAPI: false
+    ALBGatewayAPI: false

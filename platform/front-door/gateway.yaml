@@ -1,0 +1,40 @@
+# The Gateway on EKS, served by Traefik (GatewayClass traefik, from its chart).
+# Docker Desktop's is platform/routes/gateway.yaml: plain HTTP on 8000.
+#
+# One HTTPS listener for every name under kahmedt.com, with one wildcard
+# certificate. cert-manager reads the annotation, makes a Certificate for the
+# listener's hostname, and keeps it in the Secret the listener names. Plain
+# HTTP is redirected by Traefik before it reaches a listener
+# (platform/traefik/values-eks.yaml).
+#
+# Traefik copies its Service's address, the NLB's name, into this Gateway's
+# status, and external-dns points each route's hostname there.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: ticketdrop
+  namespace: traefik
+  annotations:
+    # letsencrypt-staging while testing; letsencrypt once it works
+    # (cluster-issuers.yaml).
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: https
+      # The websecure entrypoint inside the Traefik pod, not the NLB's 443.
+      port: 8443
+      protocol: HTTPS
+      hostname: "*.kahmedt.com"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: kahmedt-com-wildcard
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [smoke, ticketdrop]

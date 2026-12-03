@@ -1,0 +1,42 @@
+# Let's Encrypt, twice. Each aws-up builds a new cluster and so asks for a new
+# certificate, and production allows 5 for the same names a week. Staging has
+# no such limit, but browsers don't trust it. The Gateway's annotation picks
+# one (gateway.yaml).
+#
+# DNS-01 through Route 53: cert-manager writes a TXT record at
+# _acme-challenge.kahmedt.com, Let's Encrypt reads it, and cert-manager
+# removes it. Its AWS role comes from Pod Identity (ambient credentials, which
+# ClusterIssuers may use), from ticketdrop/terraform/live/cluster/front-door.tf.
+# No email: Let's Encrypt no longer sends expiry notices, and the account is
+# remade with each cluster.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-staging-account
+    solvers:
+      - selector:
+          dnsZones: [kahmedt.com]
+        dns01:
+          route53:
+            region: us-east-1
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - selector:
+          dnsZones: [kahmedt.com]
+        dns01:
+          route53:
+            region: us-east-1

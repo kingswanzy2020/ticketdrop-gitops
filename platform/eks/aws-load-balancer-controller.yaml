@@ -1,0 +1,53 @@
+# What the AWS Load Balancer Controller may reach, in kube-system. In strict
+# mode a pod starts denied (DECISIONS 74), so this comes in wave 0, before its
+# app.
+#
+#   aws-load-balancer-controller   in from the Kubernetes API on 9443: its
+#                                  webhooks, which check the TargetGroupBindings
+#                                  it makes itself
+#                                  out to CoreDNS and the Kubernetes API
+#                                  out to the Pod Identity agent
+#                                  out to AWS's APIs (ELB, EC2), through the NAT
+#
+# Not yet: in to its metrics on 8080, with Prometheus.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aws-load-balancer-controller
+  namespace: kube-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: aws-load-balancer-controller
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # The API calls from its network interfaces in the private subnets, as for
+    # KEDA's and CloudNativePG's webhooks.
+    - from:
+        - ipBlock: { cidr: 10.40.0.0/19 }
+        - ipBlock: { cidr: 10.40.32.0/19 }
+        - ipBlock: { cidr: 10.40.64.0/19 }
+      ports:
+        - { protocol: TCP, port: 9443 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock: { cidr: 172.20.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 443 }
+    - to:
+        - ipBlock: { cidr: 169.254.170.23/32 }
+      ports:
+        - { protocol: TCP, port: 80 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.40.0.0/16, 172.20.0.0/16, 169.254.0.0/16]
+      ports:
+        - { protocol: TCP, port: 443 }

@@ -1,0 +1,58 @@
+# cert-manager's values, EKS only (bootstrap/cert-manager.yaml). It reads the
+# Gateway's annotation and keeps its HTTPS listener's certificate in a Secret,
+# issued by Let's Encrypt after a DNS-01 challenge in Route 53
+# (platform/front-door/cluster-issuers.yaml).
+
+# Its CRDs come with the chart. keep: an uninstall leaves them, and with them
+# every Certificate; the cluster's destroy removes them anyway.
+crds:
+  enabled: true
+  keep: true
+
+config:
+  apiVersion: controller.config.cert-manager.io/v1alpha1
+  kind: ControllerConfiguration
+  # Issue certificates for Gateway listeners that carry the issuer annotation.
+  gatewayAPI:
+    enabled: true
+
+# Before Let's Encrypt is asked, cert-manager checks that the TXT record can be
+# seen. By default it asks the zone's own name servers on the internet, port
+# 53. Here it asks CoreDNS instead, at kube-dns's Service address (EKS gives it
+# the tenth address of 172.20.0.0/16), which its DNS policy already allows: no
+# port 53 to the internet. CoreDNS forwards to the VPC's resolver.
+dns01RecursiveNameservers: "172.20.0.10:53"
+dns01RecursiveNameserversOnly: true
+
+# The name the Pod Identity association names, cert-manager/cert-manager
+# (terraform/live/cluster/front-door.tf).
+serviceAccount:
+  name: cert-manager
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+webhook:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+cainjector:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# A Helm hook Job that waits for the webhook. Argo CD's health checks do that,
+# and a Job would need its own NetworkPolicy.
+startupapicheck:
+  enabled: false

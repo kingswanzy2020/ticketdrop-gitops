@@ -1,0 +1,28 @@
+# Wave 4: what uses the front door's controllers. From platform/front-door/:
+# the ClusterIssuers, the HTTPS Gateway that Traefik serves, and the smoke
+# test's app and route. aws-down deletes this app first, while external-dns is
+# still running to remove the records.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: front-door
+  namespace: argocd
+  annotations:
+    # After cert-manager's CRDs (wave 2) and Traefik's GatewayClass (wave 3).
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+    targetRevision: main
+    path: platform/front-door
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
