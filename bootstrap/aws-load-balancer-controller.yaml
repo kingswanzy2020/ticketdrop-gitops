@@ -6,9 +6,11 @@ metadata:
   name: aws-load-balancer-controller
   namespace: argocd
   annotations:
-    # After its NetworkPolicy in kube-system (wave 0), and before Traefik
-    # (wave 3), whose Service it turns into an NLB.
-    argocd.argoproj.io/sync-wave: "2"
+    # After cert-manager (wave 2), which makes its webhook's certificate:
+    # the chart's Certificate and Issuers need cert-manager's CRDs and a
+    # running cert-manager. In the same wave as Traefik, whose Service it
+    # turns into an NLB; the Service waits for it.
+    argocd.argoproj.io/sync-wave: "3"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
@@ -30,14 +32,10 @@ spec:
     server: https://kubernetes.default.svc
     # Where its Pod Identity association points (terraform/live/cluster).
     namespace: kube-system
-  # The chart makes its webhook's certificate when it renders, so each render
-  # has a new one. The first sync applies one matching set; after that, a new
-  # render is not a change.
+  # cert-manager's cainjector writes the webhooks' caBundle from the
+  # certificate it issued (values.yaml, enableCertManager). The chart leaves
+  # it empty, so without this every injection would read as a change.
   ignoreDifferences:
-    - kind: Secret
-      name: aws-load-balancer-tls
-      namespace: kube-system
-      jsonPointers: [/data]
     - group: admissionregistration.k8s.io
       kind: MutatingWebhookConfiguration
       name: aws-load-balancer-webhook
@@ -52,7 +50,8 @@ spec:
       selfHeal: true
     syncOptions:
       - ServerSideApply=true
-      # Without this, a sync would still write the new render's certificate.
+      # Without this, a sync would write the empty caBundle back over the
+      # injected one.
       - RespectIgnoreDifferences=true
     retry:
       limit: 5
