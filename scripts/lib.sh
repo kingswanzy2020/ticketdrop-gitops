@@ -12,6 +12,8 @@ KUBE_CONTEXT="${KUBE_CONTEXT:-docker-desktop}"
 CNPG_VERSION=0.29.1
 KEDA_VERSION=2.21.0
 TRAEFIK_VERSION=42.1.3
+# EKS only: Docker Desktop has no Karpenter. Here so validate.sh checks it.
+KARPENTER_VERSION=1.15.3
 
 # Install order: each release brings its own NetworkPolicy before default-deny.
 SVCS="catalog inventory orders payments fulfillment notifications scheduler gateway web"

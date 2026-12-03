@@ -1,0 +1,42 @@
+# Karpenter on EKS: the controller and its CRDs. Two sources: the chart, from
+# an OCI registry, and this repo, only so that the chart can read its values
+# file as $values. The NodePool and EC2NodeClass are karpenter-nodes.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: karpenter
+  namespace: argocd
+  annotations:
+    # After its NetworkPolicies in kube-system (wave 0).
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    # oci://public.ecr.aws/karpenter/karpenter. Argo CD takes an OCI chart's
+    # registry without the oci:// prefix, and the chart's name apart.
+    - repoURL: public.ecr.aws/karpenter
+      chart: karpenter
+      # The same as KARPENTER_VERSION in scripts/lib.sh; validate.sh checks it.
+      targetRevision: 1.15.3
+      helm:
+        releaseName: karpenter
+        valueFiles:
+          - $values/platform/karpenter/values.yaml
+    - repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    # Where its Pod Identity association points (terraform/live/cluster).
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # The NodePool and EC2NodeClass CRDs are too big for client-side apply.
+      - ServerSideApply=true
+    retry:
+      limit: 5
