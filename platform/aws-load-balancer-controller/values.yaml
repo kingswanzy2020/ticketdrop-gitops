@@ -32,6 +32,13 @@ resources:
 # Service anywhere waits for this controller to be up.
 enableServiceMutatorWebhook: false
 
+# cert-manager makes the webhook's certificate, and its cainjector writes the
+# matching CA into the webhook configurations. Left to the chart, each render
+# makes a new CA, and Argo CD applied the Secret from one render and the
+# webhooks from another: the API server trusted neither, and no NLB was made
+# (TROUBLESHOOTING 28). With this on, the chart renders no Secret and no CA.
+enableCertManager: true
+
 # No Ingress here, so no IngressClass for it.
 createIngressClassResource: false
 

@@ -79,6 +79,12 @@ check "helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traef
 check "helm template karpenter oci://public.ecr.aws/karpenter/karpenter --version $KARPENTER_VERSION -n kube-system -f platform/karpenter/values.yaml | kc -"
 check "helm template traefik traefik/traefik --version $TRAEFIK_VERSION -n traefik -f platform/traefik/values.yaml -f platform/traefik/values-eks.yaml | kc -"
 check "helm template aws-load-balancer-controller aws-load-balancer-controller --repo https://aws.github.io/eks-charts --version $AWS_LOAD_BALANCER_CONTROLLER_VERSION -n kube-system -f platform/aws-load-balancer-controller/values.yaml | kc -"
+# The controller's webhook certificate must come from cert-manager, not from the
+# render: a render with a Secret in it has a CA that changes on every render
+# (TROUBLESHOOTING 28 in the app repo).
+lbc="helm template aws-load-balancer-controller aws-load-balancer-controller --repo https://aws.github.io/eks-charts --version $AWS_LOAD_BALANCER_CONTROLLER_VERSION -n kube-system -f platform/aws-load-balancer-controller/values.yaml"
+check "[ \"\$($lbc | grep -c '^kind: Secret')\" = 0 ]"
+check "[ \"\$($lbc | grep -c 'cert-manager.io/inject-ca-from: kube-system/aws-load-balancer-serving-cert')\" = 2 ]"
 check "helm template cert-manager cert-manager --repo https://charts.jetstack.io --version $CERT_MANAGER_VERSION -n cert-manager -f platform/cert-manager/values.yaml | kc -"
 check "helm template external-dns external-dns --repo https://kubernetes-sigs.github.io/external-dns --version $EXTERNAL_DNS_VERSION -n external-dns -f platform/external-dns/values.yaml | kc -"
 # On EKS a LoadBalancer Service with no class makes EKS's own controller create
