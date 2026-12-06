@@ -15,9 +15,11 @@ metadata:
   name: ticketdrop
   namespace: traefik
   annotations:
-    # letsencrypt-staging while testing; letsencrypt once it works
-    # (cluster-issuers.yaml).
-    cert-manager.io/cluster-issuer: letsencrypt-staging
+    # letsencrypt-staging normally: each session is a new cluster and a new
+    # certificate, and production allows 5 for the same names a week.
+    # letsencrypt only for a session that needs a trusted one, such as Phase 5's
+    # exit run, then back (cluster-issuers.yaml).
+    cert-manager.io/cluster-issuer: letsencrypt
 spec:
   gatewayClassName: traefik
   listeners:
