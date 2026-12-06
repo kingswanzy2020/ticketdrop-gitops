@@ -19,7 +19,7 @@ metadata:
     # certificate, and production allows 5 for the same names a week.
     # letsencrypt only for a session that needs a trusted one, such as Phase 5's
     # exit run, then back (cluster-issuers.yaml).
-    cert-manager.io/cluster-issuer: letsencrypt
+    cert-manager.io/cluster-issuer: letsencrypt-staging
 spec:
   gatewayClassName: traefik
   listeners:
