@@ -1,0 +1,5 @@
+# inventory on EKS, on top of ../values-inventory.yaml (Phase 6 step 4 adds the rest).
+# image.tag is the app commit released to ECR. release.yaml's bump job sets
+# it; Docker Desktop's values keep tag: dev.
+image:
+  tag: 7d9c37ad5611f2ebd4c04e16edf16a1d61700009
