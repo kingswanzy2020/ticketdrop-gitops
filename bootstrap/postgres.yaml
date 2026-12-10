@@ -1,0 +1,37 @@
+# Wave 4: Postgres on EKS (DECISIONS 84 in the app repo). Two sources from this
+# repo: the roles and databases Docker Desktop also uses, and the EKS Cluster
+# with the ExternalSecrets that give its roles their passwords. aws-down deletes
+# this app first and waits for its EBS volume to go.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: postgres
+  namespace: argocd
+  annotations:
+    # After the operator (wave 2), the EBS CSI driver and its StorageClass
+    # (wave 2), and the secret store (wave 3).
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    # Docker Desktop's cluster.yaml stays out: its class and size are the
+    # laptop's.
+    - repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+      targetRevision: main
+      path: platform/postgres
+      directory:
+        include: "{roles.yaml,databases.yaml}"
+    - repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+      targetRevision: main
+      path: platform/postgres/eks
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: data
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5

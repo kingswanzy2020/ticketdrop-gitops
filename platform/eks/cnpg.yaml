@@ -3,10 +3,11 @@
 # cnpg app.
 #
 #   the operator   out to CoreDNS and the Kubernetes API
+#                  out to the Postgres pods in data: 8000 for each
+#                  instance's status, and 5432
 #                  in from the Kubernetes API on 9443: its webhooks
 #
-# Not yet: out to the Postgres pods (8000 for their status, 5432), which come
-# after an EBS CSI driver, and in to its metrics on 8080, with Prometheus.
+# Not yet: in to its metrics on 8080, with Prometheus.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -82,3 +83,27 @@ spec:
         - ipBlock: { cidr: 10.40.64.0/19 }
       ports:
         - { protocol: TCP, port: 9443 }
+---
+# Out to the Postgres pods (platform/eks/data.yaml lets it in): their
+# instance manager's status endpoint on 8000, and Postgres on 5432.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: operator-to-postgres
+  namespace: cnpg-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudnative-pg
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data
+          podSelector:
+            matchLabels:
+              cnpg.io/cluster: pg
+      ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 5432 }

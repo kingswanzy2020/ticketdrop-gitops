@@ -1,0 +1,82 @@
+# The data namespace on EKS: Postgres (bootstrap/postgres.yaml) and the
+# ExternalSecrets that hold its roles' passwords. In strict mode a pod starts
+# denied (DECISIONS 74), so these come in wave 0, before the postgres app.
+#
+#   Postgres pods   in from ticketdrop on 5432: the services
+#                   in from the CloudNativePG operator on 8000 (each
+#                   instance's status) and 5432
+#                   out to CoreDNS and the Kubernetes API
+#
+# cnpg.io/cluster: pg also selects the initdb job's pod, which needs the same
+# way out. No goaws here: on EKS the event bus is SNS and SQS. Not yet: in to
+# Postgres's metrics on 9187, with Prometheus.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: data
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: data
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: data
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+  namespace: data
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: pg
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # The services. Which database each may use is pg_hba's job (DECISIONS 28).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ticketdrop
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cloudnative-pg
+      ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 5432 }
+  egress:
+    # The instance manager watches its Cluster and Secrets through the API.
+    - to:
+        - ipBlock: { cidr: 172.20.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 443 }

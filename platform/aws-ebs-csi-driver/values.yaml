@@ -1,0 +1,36 @@
+# The EBS CSI driver on EKS (bootstrap/aws-ebs-csi-driver.yaml). Docker
+# Desktop has its own storage and never reads this.
+
+controller:
+  # One: it acts only when a volume is made, attached or deleted, and each
+  # managed node takes 17 pods (DECISIONS 73).
+  replicaCount: 1
+  # Read from here, not from instance metadata, which IMDSv2's single hop keeps
+  # pods away from.
+  region: us-east-1
+  # Tags each volume with the cluster's name, so a leftover is easy to trace.
+  k8sTagClusterId: ticketdrop
+  serviceAccount:
+    # The name the Pod Identity association points at.
+    name: ebs-csi-controller-sa
+
+node:
+  # No Windows nodes here.
+  enableWindows: false
+  # The node's zone and instance type come from the Kubernetes API: instance
+  # metadata is out of a pod's reach (above).
+  metadataSources: kubernetes
+
+# One class, named in the Postgres Cluster. Not the default, so nothing gets an
+# EBS volume without asking for one.
+storageClasses:
+  - name: gp3
+    # Made only when a pod that uses the claim is scheduled, so the volume is
+    # in that pod's zone.
+    volumeBindingMode: WaitForFirstConsumer
+    # Deleting the claim deletes the volume: aws-down relies on it.
+    reclaimPolicy: Delete
+    allowVolumeExpansion: true
+    parameters:
+      type: gp3
+      encrypted: "true"

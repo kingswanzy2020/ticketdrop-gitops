@@ -1,0 +1,15 @@
+# External Secrets Operator on EKS (bootstrap/external-secrets.yaml). Docker
+# Desktop makes its Secrets with scripts/db-secrets.sh and never reads this.
+
+serviceAccount:
+  # The name the Pod Identity association points at.
+  name: external-secrets
+
+# Only reading. PushSecret writes a Kubernetes Secret back to the provider; the
+# role may not write (terraform/live/cluster/pod-identity.tf), so its CRDs and
+# controllers are left out.
+processPushSecret: false
+processClusterPushSecret: false
+crds:
+  createPushSecret: false
+  createClusterPushSecret: false

@@ -20,6 +20,8 @@ spec:
     - https://aws.github.io/eks-charts
     - https://charts.jetstack.io
     - https://kubernetes-sigs.github.io/external-dns
+    - https://kubernetes-sigs.github.io/aws-ebs-csi-driver
+    - https://charts.external-secrets.io
     # An OCI registry: written as the Application writes it, with no oci://.
     - public.ecr.aws/karpenter
   destinations:
