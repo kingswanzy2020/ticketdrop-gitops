@@ -63,11 +63,14 @@ check "kc bootstrap"
 check "kc platform/eks"
 check "kc platform/karpenter/nodes"
 check "kc platform/front-door"
+# Not the folder: values.yaml beside it is the chart's, not a manifest.
+check "kc platform/external-secrets/cluster-secret-store.yaml"
 # Each chart version is written twice, here and in lib.sh for Docker Desktop; a
 # mismatch would run two versions.
 for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION karpenter:$KARPENTER_VERSION \
   aws-load-balancer-controller:$AWS_LOAD_BALANCER_CONTROLLER_VERSION \
-  cert-manager:$CERT_MANAGER_VERSION external-dns:$EXTERNAL_DNS_VERSION; do
+  cert-manager:$CERT_MANAGER_VERSION external-dns:$EXTERNAL_DNS_VERSION \
+  aws-ebs-csi-driver:$AWS_EBS_CSI_DRIVER_VERSION external-secrets:$EXTERNAL_SECRETS_VERSION; do
   check "[ \"\$(grep -cx '      targetRevision: ${app#*:}' bootstrap/${app%%:*}.yaml)\" = 1 ]"
 done
 
@@ -87,6 +90,8 @@ check "[ \"\$($lbc | grep -c '^kind: Secret')\" = 0 ]"
 check "[ \"\$($lbc | grep -c 'cert-manager.io/inject-ca-from: kube-system/aws-load-balancer-serving-cert')\" = 2 ]"
 check "helm template cert-manager cert-manager --repo https://charts.jetstack.io --version $CERT_MANAGER_VERSION -n cert-manager -f platform/cert-manager/values.yaml | kc -"
 check "helm template external-dns external-dns --repo https://kubernetes-sigs.github.io/external-dns --version $EXTERNAL_DNS_VERSION -n external-dns -f platform/external-dns/values.yaml | kc -"
+check "helm template aws-ebs-csi-driver aws-ebs-csi-driver --repo https://kubernetes-sigs.github.io/aws-ebs-csi-driver --version $AWS_EBS_CSI_DRIVER_VERSION -n kube-system -f platform/aws-ebs-csi-driver/values.yaml | kc -"
+check "helm template external-secrets external-secrets --repo https://charts.external-secrets.io --version $EXTERNAL_SECRETS_VERSION -n external-secrets -f platform/external-secrets/values.yaml | kc -"
 # On EKS a LoadBalancer Service with no class makes EKS's own controller create
 # a Classic Load Balancer that nothing here knows about. Traefik's must be the
 # one LoadBalancer, with the AWS Load Balancer Controller's class. grep -c reads

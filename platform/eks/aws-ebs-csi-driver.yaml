@@ -1,0 +1,66 @@
+# What the EBS CSI driver may reach, in kube-system. In strict mode a pod
+# starts denied (DECISIONS 74), so this comes in wave 0, before its app.
+#
+#   ebs-csi-controller   out to CoreDNS and the Kubernetes API
+#                        out to the Pod Identity agent
+#                        out to EC2's API on 443, through the NAT
+#   ebs-csi-node         out to the Kubernetes API, for its node's zone and
+#                        instance type (values.yaml: metadataSources), and to
+#                        take the agent-not-ready taint off its node
+#
+# Nothing comes in: metrics are off. Not yet: in to them, with Prometheus.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ebs-csi-controller
+  namespace: kube-system
+spec:
+  podSelector:
+    matchLabels:
+      app: ebs-csi-controller
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock: { cidr: 172.20.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 443 }
+    - to:
+        - ipBlock: { cidr: 169.254.170.23/32 }
+      ports:
+        - { protocol: TCP, port: 80 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.40.0.0/16, 172.20.0.0/16, 169.254.0.0/16]
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ebs-csi-node
+  namespace: kube-system
+spec:
+  podSelector:
+    matchLabels:
+      app: ebs-csi-node
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock: { cidr: 172.20.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 443 }
