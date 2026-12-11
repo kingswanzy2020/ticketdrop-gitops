@@ -2,4 +2,4 @@
 # image.tag is the app commit released to ECR. release.yaml's bump job sets
 # it; Docker Desktop's values keep tag: dev.
 image:
-  tag: bf1ebdde15de024869110aca97348d5984430512
+  tag: a34f361102131f4f0056feb5fd585ad7f081f1c3
