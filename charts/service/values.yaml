@@ -81,6 +81,15 @@ networkPolicy:
       podLabels:
         app: goaws
       port: 4100
+    # EKS only: the Pod Identity agent on the node (80), and AWS's APIs (SNS,
+    # SQS) on 443 anywhere outside the VPC, the service range and link-local.
+    aws:
+      ipBlocks:
+        - cidr: 169.254.170.23/32
+          port: 80
+        - cidr: 0.0.0.0/0
+          except: [10.40.0.0/16, 172.20.0.0/16, 169.254.0.0/16]
+          port: 443
 
 probes:
   startup:
@@ -127,3 +136,15 @@ autoscaling:
     # Placeholders only. A real credential never goes in values.
     accessKeyID: local
     secretAccessKey: local
+
+# Set by the services ApplicationSet on EKS, from the cluster Secret. Empty on Docker Desktop.
+aws:
+  accountID: ""
+
+# EKS only: true renders an ExternalSecret (templates/externalsecret.yaml) that
+# makes the databaseSecret, with DATABASE_URL, from Secrets Manager.
+externalSecret: { enabled: false }
+
+# true renders an HTTPRoute on the Gateway's https listener for this hostname;
+# external-dns makes its DNS record.
+route: { enabled: false, hostname: "" }

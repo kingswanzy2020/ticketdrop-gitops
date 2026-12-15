@@ -60,6 +60,20 @@ spec:
     {{- /* One rule per destination, so each port applies to its own peer only. */}}
     {{- range $np.externalCalls }}
     {{- $peer := required (printf "networkPolicy.external.%s is not defined" .) (index $np.external .) }}
+    {{- if $peer.ipBlocks }}
+    {{- /* An address range, not pods: AWS's APIs and the Pod Identity agent. */}}
+    {{- range $peer.ipBlocks }}
+    - to:
+        - ipBlock:
+            cidr: {{ .cidr }}
+            {{- with .except }}
+            except: {{ toYaml . | nindent 14 }}
+            {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .port }}
+    {{- end }}
+    {{- else }}
     - to:
         - namespaceSelector:
             matchLabels:
@@ -70,6 +84,7 @@ spec:
       ports:
         - protocol: TCP
           port: {{ required (printf "networkPolicy.external.%s.port is needed to call it" .) $peer.port }}
+    {{- end }}
     {{- end }}
   {{- else }}
   egress: []
