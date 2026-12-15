@@ -1,10 +1,45 @@
 # The services' namespace on EKS. Nothing runs here until Phase 6, but KEDA's
 # chart puts a RoleBinding here (watchNamespace), so it must exist first. The
-# services' policies come with them: default-deny and DNS as plain manifests,
-# the rest from the chart (DECISIONS 50).
+# services' policies come with them: default-deny and DNS below, the rest
+# from the chart (DECISIONS 50).
 apiVersion: v1
 kind: Namespace
 metadata:
   name: ticketdrop
   labels:
     pod-security.kubernetes.io/enforce: restricted
+---
+# Every pod here starts with no traffic in or out. Each service's own
+# NetworkPolicy (charts/service) opens what it needs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: ticketdrop
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Every pod may look up names, and only at CoreDNS. Every pod, not just the
+# services, so a pod that can't reach something fails on the connection and
+# not on the lookup.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: ticketdrop
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        # One peer: the namespace AND the pods in it.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }

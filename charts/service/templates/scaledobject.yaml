@@ -37,7 +37,7 @@ spec:
         name: {{ include "service.name" . }}
       # KEDA reads every value here as a string, so each is quoted.
       metadata:
-        queueURL: {{ required "autoscaling.sqs.queueURL is needed to scale on a queue" $a.sqs.queueURL | quote }}
+        queueURL: {{ tpl (required "autoscaling.sqs.queueURL is needed to scale on a queue" $a.sqs.queueURL) $ | quote }}
         awsRegion: {{ required "autoscaling.sqs.region is needed" $a.sqs.region | quote }}
         {{- with $a.sqs.endpoint }}
         # Only for an emulator; on AWS the region decides the endpoint.

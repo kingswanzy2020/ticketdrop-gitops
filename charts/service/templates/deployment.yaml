@@ -31,6 +31,7 @@ spec:
           matchLabelKeys:
             - pod-template-hash
       {{- end }}
+      serviceAccountName: {{ include "service.name" . }}
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -49,9 +50,16 @@ spec:
           env:
             - name: SHUTDOWN_DELAY
               value: {{ .Values.shutdown.delay | quote }}
+            {{- /* tpl renders each value as a template, so a values file can say
+            {{ .Values.aws.accountID }}. A value with no braces comes out
+            unchanged, so Docker Desktop renders as before. A null is skipped:
+            Helm drops a null only over the chart's own values.yaml, and an EKS
+            file nulls keys that values-<svc>.yaml set. */}}
             {{- range $key, $value := .Values.env }}
+            {{- if not (kindIs "invalid" $value) }}
             - name: {{ $key }}
-              value: {{ $value | quote }}
+              value: {{ tpl (toString $value) $ | quote }}
+            {{- end }}
             {{- end }}
           {{- with .Values.databaseSecret }}
           envFrom:
