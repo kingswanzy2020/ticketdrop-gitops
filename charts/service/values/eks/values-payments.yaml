@@ -1,5 +1,33 @@
-# payments on EKS, on top of ../values-payments.yaml (Phase 6 step 4 adds the rest).
+# payments on EKS, on top of ../values-payments.yaml.
 # image.tag is the app commit released to ECR. release.yaml's bump job sets
 # it; Docker Desktop's values keep tag: dev.
 image:
   tag: a34f361102131f4f0056feb5fd585ad7f081f1c3
+
+env:
+  # No emulator. With no keys in the environment, the SDK falls back to Pod
+  # Identity (the role ticketdrop-pod-payments).
+  AWS_ENDPOINT_URL: null
+  AWS_ACCESS_KEY_ID: null
+  AWS_SECRET_ACCESS_KEY: null
+  # The real topic and queue. The chart passes env through tpl, and the
+  # ApplicationSet sets aws.accountID, so no account number is written here.
+  EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:{{ .Values.aws.accountID }}:ticketdrop-events"
+  EVENTS_QUEUE_URL: "https://sqs.us-east-1.amazonaws.com/{{ .Values.aws.accountID }}/payments-events"
+
+networkPolicy:
+  # A list replaces the whole list, so each peer is named again; aws replaces goaws.
+  externalCalls: [postgres, aws]
+
+# Only a consumer, so 0 when idle; 1 at most, as in DECISIONS 57.
+autoscaling:
+  enabled: true
+  minReplicaCount: 0
+  maxReplicaCount: 1
+  auth:
+    # As the KEDA operator's role (ticketdrop-keda), not with a Secret.
+    provider: aws
+  sqs:
+    queueURL: "https://sqs.us-east-1.amazonaws.com/{{ .Values.aws.accountID }}/payments-events"
+    # No endpoint: KEDA calls the real SQS.
+    endpoint: null
