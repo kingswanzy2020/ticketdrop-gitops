@@ -1,0 +1,19 @@
+# What the services may deploy: this repo only, into ticketdrop only, and
+# nothing cluster-wide. Tighter than platform, which installs add-ons.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ticketdrop
+  namespace: argocd
+  annotations:
+    # Before the ApplicationSet that names it.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: The nine TicketDrop services
+  sourceRepos:
+    - https://github.com/kingswanzy2020/ticketdrop-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: ticketdrop
+  # Empty: a service may not make a CRD, ClusterRole or anything else cluster-scoped.
+  clusterResourceWhitelist: []

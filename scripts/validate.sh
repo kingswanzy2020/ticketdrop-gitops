@@ -55,6 +55,18 @@ for s in $SVCS; do
   check "helm template $s charts/service -n ticketdrop -f charts/service/values/values-$s.yaml | kc -"
 done
 
+step "kubeconform, each service as rendered for EKS"
+# The EKS file on top of Docker Desktop's, as the services ApplicationSet layers
+# them, and a dummy account where the ApplicationSet passes the real one.
+for s in $SVCS; do
+  eks="helm template $s charts/service -n ticketdrop -f charts/service/values/values-$s.yaml -f charts/service/values/eks/values-$s.yaml --set aws.accountID=111122223333"
+  check "$eks | kc -"
+  # No emulator address and no placeholder key: the SDK reads keys from the
+  # environment before it tries Pod Identity. No <svc>-keda-aws Secret: on EKS
+  # KEDA signs as its own role. grep -c, not -q (TROUBLESHOOTING 26).
+  check "[ \"\$($eks | grep -cE 'name: (AWS_ACCESS_KEY_ID|AWS_ENDPOINT_URL|$s-keda-aws)\$')\" = 0 ]"
+done
+
 step "kubeconform, the platform manifests"
 check "kc platform/namespaces.yaml platform/goaws platform/network-policies platform/postgres platform/routes"
 

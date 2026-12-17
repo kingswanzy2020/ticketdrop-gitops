@@ -4,9 +4,7 @@
 #   traefik   out to CoreDNS and the Kubernetes API, which it watches for
 #             Gateways, HTTPRoutes and Services
 #             in from the NLB on 8000 and 8443
-#             out to the smoke test's whoami on 8080
-#
-# Not yet: out to the gateway and web Services in ticketdrop (Phase 6).
+#             out to the smoke test's whoami and to web in ticketdrop, on 8080
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -103,5 +101,16 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: whoami
+      ports:
+        - { protocol: TCP, port: 8080 }
+    # The shop's route (shop.kahmedt.com). The other end is web's own policy,
+    # which lets traefik in (externalCallers in values-web.yaml).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ticketdrop
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: web
       ports:
         - { protocol: TCP, port: 8080 }
