@@ -1,0 +1,71 @@
+# Wave 5: the nine services, one Application each, after Postgres (wave 4).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  # Go templates; a misspelt parameter fails instead of rendering empty.
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          # One entry per cluster Secret. There's one: in-cluster, from Terraform.
+          # It gives {{ .server }} and {{ .metadata.annotations }}.
+          - clusters:
+              selector:
+                matchLabels:
+                  argocd.argoproj.io/secret-type: cluster
+          # The nine names. Each gives {{ .svc }}.
+          - list:
+              elements:
+                - svc: web
+                - svc: gateway
+                - svc: catalog
+                - svc: orders
+                - svc: inventory
+                - svc: payments
+                - svc: fulfillment
+                - svc: notifications
+                - svc: scheduler
+  template:
+    metadata:
+      name: "{{ .svc }}"
+      labels:
+        # Lists the nine: kubectl get applications -n argocd -l app.kubernetes.io/part-of=ticketdrop.
+        app.kubernetes.io/part-of: ticketdrop
+      finalizers:
+        # Deleting the Application deletes what it made.
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: ticketdrop
+      source:
+        repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+        targetRevision: main
+        path: charts/service
+        helm:
+          # The chart names everything after the release, so set it to the service.
+          releaseName: "{{ .svc }}"
+          # Docker Desktop's file first, then EKS's on top. Paths are relative to the chart.
+          valueFiles:
+            - "values/values-{{ .svc }}.yaml"
+            - "values/eks/values-{{ .svc }}.yaml"
+          parameters:
+            - name: aws.accountID
+              value: '{{ index .metadata.annotations "ticketdrop.io/account-id" }}'
+              # The ID is all digits. Without this, Helm reads it as a number.
+              forceString: true
+            - name: image.repository
+              value: '{{ index .metadata.annotations "ticketdrop.io/account-id" }}.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/{{ .svc }}'
+      destination:
+        server: "{{ .server }}"
+        namespace: ticketdrop
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 5

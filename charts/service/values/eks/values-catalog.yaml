@@ -3,3 +3,21 @@
 # it; Docker Desktop's values keep tag: dev.
 image:
   tag: a34f361102131f4f0056feb5fd585ad7f081f1c3
+
+# The catalog-db Secret comes from Secrets Manager (templates/externalsecret.yaml).
+externalSecret:
+  enabled: true
+
+networkPolicy:
+  # A list replaces the whole list, so each peer is named again; aws replaces goaws.
+  externalCalls: [postgres, aws]
+
+env:
+  # No emulator. With no keys in the environment, the SDK falls back to Pod
+  # Identity (the role ticketdrop-pod-catalog).
+  AWS_ENDPOINT_URL: null
+  AWS_ACCESS_KEY_ID: null
+  AWS_SECRET_ACCESS_KEY: null
+  # The real topic and queue. The chart passes env through tpl, and the
+  # ApplicationSet sets aws.accountID, so no account number is written here.
+  EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:{{ .Values.aws.accountID }}:ticketdrop-events"
