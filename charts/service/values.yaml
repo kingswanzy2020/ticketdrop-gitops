@@ -51,7 +51,8 @@ shutdown:
 
 # Who may call this service and what it calls, by name. Rendered as one
 # NetworkPolicy; default-deny and DNS are in platform/network-policies/.
-# The admin port (9090) is never opened: kubelet probes are always allowed.
+# The admin port (9090) is opened only to Prometheus, and only when
+# serviceMonitor.enabled; kubelet probes are always allowed.
 networkPolicy:
   # Services in this namespace that may call this one's http port.
   callers: []
@@ -70,6 +71,11 @@ networkPolicy:
       namespace: traefik
       podLabels:
         app.kubernetes.io/name: traefik
+    # EKS only: Prometheus from kube-prometheus-stack, scraping the admin port.
+    prometheus:
+      namespace: monitoring
+      podLabels:
+        app.kubernetes.io/name: prometheus
     postgres:
       namespace: data
       # The cluster label, not role=primary, so a failover keeps the rule.
@@ -148,3 +154,10 @@ externalSecret: { enabled: false }
 # true renders an HTTPRoute on the Gateway's https listener for this hostname;
 # external-dns makes its DNS record.
 route: { enabled: false, hostname: "" }
+
+# true renders a ServiceMonitor, so Prometheus scrapes /metrics on the admin
+# port, and opens that port to it in the NetworkPolicy. EKS only: Docker
+# Desktop and CI's kind cluster have no Prometheus and no ServiceMonitor CRD.
+serviceMonitor:
+  enabled: false
+  interval: 30s

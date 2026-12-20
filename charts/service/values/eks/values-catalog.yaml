@@ -21,3 +21,7 @@ env:
   # The real topic and queue. The chart passes env through tpl, and the
   # ApplicationSet sets aws.accountID, so no account number is written here.
   EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:{{ .Values.aws.accountID }}:ticketdrop-events"
+
+# Prometheus scrapes /metrics on the admin port (templates/servicemonitor.yaml).
+serviceMonitor:
+  enabled: true

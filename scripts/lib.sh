@@ -20,6 +20,7 @@ CERT_MANAGER_VERSION=v1.21.3
 EXTERNAL_DNS_VERSION=1.24.0
 AWS_EBS_CSI_DRIVER_VERSION=2.69.0
 EXTERNAL_SECRETS_VERSION=2.15.0
+KUBE_PROMETHEUS_STACK_VERSION=96.9.0
 
 # Install order: each release brings its own NetworkPolicy before default-deny.
 SVCS="catalog inventory orders payments fulfillment notifications scheduler gateway web"
