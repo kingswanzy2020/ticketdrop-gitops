@@ -32,3 +32,7 @@ autoscaling:
     queueURL: "https://sqs.us-east-1.amazonaws.com/{{ .Values.aws.accountID }}/fulfillment-events"
     # No endpoint: KEDA calls the real SQS.
     endpoint: null
+
+# Prometheus scrapes /metrics on the admin port (templates/servicemonitor.yaml).
+serviceMonitor:
+  enabled: true

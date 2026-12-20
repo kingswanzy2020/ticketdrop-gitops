@@ -1,0 +1,140 @@
+# kube-prometheus-stack's namespace on EKS and what its pods may reach. In
+# strict mode a pod starts denied (DECISIONS 74), so these come in wave 0,
+# before the kube-prometheus-stack app.
+#
+#   every pod            out to CoreDNS
+#   operator, its        out to the Kubernetes API
+#   admission Jobs,
+#   Prometheus,
+#   kube-state-metrics,
+#   Grafana
+#   every pod            in from and out to each other: Prometheus scrapes the
+#                        stack, sends alerts to Alertmanager, Grafana reads both
+#   operator             in from the Kubernetes API on 10250: its webhooks
+#   Prometheus           out to the services' admin port (9090) in ticketdrop
+#                        out to the nodes: kubelet (10250), node-exporter (9100)
+#                        and the API servers' own addresses (443)
+#
+# Privileged, not restricted: node-exporter uses the host's network, PID
+# namespace and filesystem. Host-network pods are not affected by policies.
+# Not yet: Alertmanager out to wherever alerts are sent (step 3).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Out to the API at its Service address, the first in EKS's service range
+# 172.20.0.0/16. The admission Jobs carry the operator's name label.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-server
+  namespace: monitoring
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [kube-prometheus-stack-prometheus-operator, prometheus, kube-state-metrics, grafana]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 172.20.0.1/32
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-within-namespace
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# The operator's webhooks check PrometheusRules and AlertmanagerConfigs. The
+# API calls them from its network interfaces in the private subnets, as for
+# KEDA's.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-server-to-operator
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kube-prometheus-stack-prometheus-operator
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.40.0.0/19 }
+        - ipBlock: { cidr: 10.40.32.0/19 }
+        - ipBlock: { cidr: 10.40.64.0/19 }
+      ports:
+        - { protocol: TCP, port: 10250 }
+---
+# What Prometheus scrapes outside this namespace. The services' side is in
+# charts/service (networkPolicy.external.prometheus).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus-scrapes
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ticketdrop
+      ports:
+        - { protocol: TCP, port: 9090 }
+    - to:
+        - ipBlock: { cidr: 10.40.0.0/19 }
+        - ipBlock: { cidr: 10.40.32.0/19 }
+        - ipBlock: { cidr: 10.40.64.0/19 }
+      ports:
+        - { protocol: TCP, port: 10250 }
+        - { protocol: TCP, port: 9100 }
+        - { protocol: TCP, port: 443 }

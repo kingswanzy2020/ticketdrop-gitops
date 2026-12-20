@@ -1,0 +1,22 @@
+{{- /*
+Tells Prometheus to scrape /metrics on the admin port. It lives beside the
+Service in the release's namespace: the ticketdrop project may only deploy
+there, and Prometheus reads ServiceMonitors from every namespace
+(platform/kube-prometheus-stack/values.yaml). The NetworkPolicy lets it in.
+*/}}
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "service.name" . }}
+  labels:
+    {{- include "service.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "service.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: admin
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+{{- end }}

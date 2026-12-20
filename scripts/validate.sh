@@ -13,8 +13,8 @@ K8S_VERSION=1.36.4
 # The schemas, each from a fixed commit so they change only when these lines
 # do. kubeconform's own default reads the Kubernetes ones from master.
 K8S_SCHEMAS=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/9367d1ce1c88b8bbf6ee06d0e80510f26394913f
-# The CRDs: CloudNativePG, KEDA, the Gateway API, Argo CD, Karpenter and
-# cert-manager.
+# The CRDs: CloudNativePG, KEDA, the Gateway API, Argo CD, Karpenter,
+# cert-manager and the Prometheus operator.
 CRDS_CATALOG=https://raw.githubusercontent.com/datreeio/CRDs-catalog/49729e49e8f062933e3716a26540d41b0cd0856c
 
 for t in helm kubeconform; do
@@ -82,7 +82,8 @@ check "kc platform/external-secrets/cluster-secret-store.yaml"
 for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION karpenter:$KARPENTER_VERSION \
   aws-load-balancer-controller:$AWS_LOAD_BALANCER_CONTROLLER_VERSION \
   cert-manager:$CERT_MANAGER_VERSION external-dns:$EXTERNAL_DNS_VERSION \
-  aws-ebs-csi-driver:$AWS_EBS_CSI_DRIVER_VERSION external-secrets:$EXTERNAL_SECRETS_VERSION; do
+  aws-ebs-csi-driver:$AWS_EBS_CSI_DRIVER_VERSION external-secrets:$EXTERNAL_SECRETS_VERSION \
+  kube-prometheus-stack:$KUBE_PROMETHEUS_STACK_VERSION; do
   check "[ \"\$(grep -cx '      targetRevision: ${app#*:}' bootstrap/${app%%:*}.yaml)\" = 1 ]"
 done
 
@@ -104,6 +105,7 @@ check "helm template cert-manager cert-manager --repo https://charts.jetstack.io
 check "helm template external-dns external-dns --repo https://kubernetes-sigs.github.io/external-dns --version $EXTERNAL_DNS_VERSION -n external-dns -f platform/external-dns/values.yaml | kc -"
 check "helm template aws-ebs-csi-driver aws-ebs-csi-driver --repo https://kubernetes-sigs.github.io/aws-ebs-csi-driver --version $AWS_EBS_CSI_DRIVER_VERSION -n kube-system -f platform/aws-ebs-csi-driver/values.yaml | kc -"
 check "helm template external-secrets external-secrets --repo https://charts.external-secrets.io --version $EXTERNAL_SECRETS_VERSION -n external-secrets -f platform/external-secrets/values.yaml | kc -"
+check "helm template kube-prometheus-stack kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version $KUBE_PROMETHEUS_STACK_VERSION -n monitoring -f platform/kube-prometheus-stack/values.yaml | kc -"
 # On EKS a LoadBalancer Service with no class makes EKS's own controller create
 # a Classic Load Balancer that nothing here knows about. Traefik's must be the
 # one LoadBalancer, with the AWS Load Balancer Controller's class. grep -c reads

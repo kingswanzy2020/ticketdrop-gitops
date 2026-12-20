@@ -1,0 +1,17 @@
+# kube-prometheus-stack on EKS (bootstrap/kube-prometheus-stack.yaml).
+prometheus:
+  prometheusSpec:
+    # Every ServiceMonitor in every namespace, not only those labelled with
+    # this release: the services' come from charts/service, in ticketdrop.
+    serviceMonitorSelectorNilUsesHelmValues: false
+
+# EKS runs these on its own control plane, out of reach: scraping them would
+# only leave targets down.
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeEtcd: { enabled: false }
+# kube-proxy serves its metrics on 127.0.0.1 only.
+kubeProxy: { enabled: false }
+# CoreDNS's policy (terraform/live/cluster/coredns-policy.tf in the app repo)
+# lets in DNS on 53 only. Not yet: in to its metrics on 9153, with Prometheus.
+coreDns: { enabled: false }

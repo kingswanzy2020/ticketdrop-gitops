@@ -1,0 +1,60 @@
+# kube-prometheus-stack on EKS: the Prometheus operator, Prometheus,
+# Alertmanager, Grafana, kube-state-metrics and node-exporter. Two sources: the
+# chart, and this repo, only so that the chart can read its values file as
+# $values.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    # After the monitoring namespace and its NetworkPolicies (wave 0), and
+    # before the services (wave 5), whose ServiceMonitors need its CRD.
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    # Deleting this app deletes what it installed, rather than leaving it behind.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      # The same as KUBE_PROMETHEUS_STACK_VERSION in scripts/lib.sh;
+      # validate.sh checks it.
+      targetRevision: 96.9.0
+      helm:
+        releaseName: kube-prometheus-stack
+        valueFiles:
+          # EKS only: Docker Desktop has no Prometheus.
+          - $values/platform/kube-prometheus-stack/values.yaml
+    - repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  # The admission Job writes the webhooks' caBundle from the certificate it
+  # makes. The chart leaves it empty, so without this every write would read as
+  # a change.
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      name: kube-prometheus-stack-admission
+      jqPathExpressions: [".webhooks[].clientConfig.caBundle"]
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: kube-prometheus-stack-admission
+      jqPathExpressions: [".webhooks[].clientConfig.caBundle"]
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # Its CRDs (Prometheus, Alertmanager and others) are over the 262144
+      # bytes a client-side apply can store in its annotation (DECISIONS 42).
+      - ServerSideApply=true
+      # Without this, a sync would write the empty caBundle back over the
+      # patched one.
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5

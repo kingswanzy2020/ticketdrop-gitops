@@ -9,3 +9,7 @@ image:
 route:
   enabled: true
   hostname: shop.kahmedt.com
+
+# Prometheus scrapes /metrics on the admin port (templates/servicemonitor.yaml).
+serviceMonitor:
+  enabled: true
