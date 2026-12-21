@@ -2,13 +2,11 @@
 # image.tag is the app commit released to ECR. release.yaml's bump job sets
 # it; Docker Desktop's values keep tag: dev.
 image:
-  tag: a34f361102131f4f0056feb5fd585ad7f081f1c3
-
+  tag: d41334e6483fa6e222087879c64b79d6fad4db10
 # Only the shop is public on EKS (no api.kahmedt.com yet), so the gateway has no
 # route and only web calls it. Traefik's egress doesn't reach it either.
 networkPolicy:
   externalCallers: []
-
 # Prometheus scrapes /metrics on the admin port (templates/servicemonitor.yaml).
 serviceMonitor:
   enabled: true
