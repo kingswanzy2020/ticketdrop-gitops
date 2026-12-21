@@ -2,12 +2,10 @@
 # image.tag is the app commit released to ECR. release.yaml's bump job sets
 # it; Docker Desktop's values keep tag: dev.
 image:
-  tag: a34f361102131f4f0056feb5fd585ad7f081f1c3
-
+  tag: d41334e6483fa6e222087879c64b79d6fad4db10
 # The payments-db Secret comes from Secrets Manager (templates/externalsecret.yaml).
 externalSecret:
   enabled: true
-
 env:
   # No emulator. With no keys in the environment, the SDK falls back to Pod
   # Identity (the role ticketdrop-pod-payments).
@@ -18,11 +16,9 @@ env:
   # ApplicationSet sets aws.accountID, so no account number is written here.
   EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:{{ .Values.aws.accountID }}:ticketdrop-events"
   EVENTS_QUEUE_URL: "https://sqs.us-east-1.amazonaws.com/{{ .Values.aws.accountID }}/payments-events"
-
 networkPolicy:
   # A list replaces the whole list, so each peer is named again; aws replaces goaws.
   externalCalls: [postgres, aws]
-
 # Only a consumer, so 0 when idle; 1 at most, as in DECISIONS 57.
 autoscaling:
   enabled: true
@@ -35,7 +31,6 @@ autoscaling:
     queueURL: "https://sqs.us-east-1.amazonaws.com/{{ .Values.aws.accountID }}/payments-events"
     # No endpoint: KEDA calls the real SQS.
     endpoint: null
-
 # Prometheus scrapes /metrics on the admin port (templates/servicemonitor.yaml).
 serviceMonitor:
   enabled: true
