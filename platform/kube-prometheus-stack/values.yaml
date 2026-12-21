@@ -15,3 +15,12 @@ kubeProxy: { enabled: false }
 # CoreDNS's policy (terraform/live/cluster/coredns-policy.tf in the app repo)
 # lets in DNS on 53 only. Not yet: in to its metrics on 9153, with Prometheus.
 coreDns: { enabled: false }
+
+# node-exporter runs one pod per node and can't move to another, so it gets
+# the priority EKS's own DaemonSets have (aws-node, kube-proxy, ebs-csi-node).
+# At the default 0 it stayed Pending on a managed node already holding its
+# 17 pods, as nothing there was lower to make room (TROUBLESHOOTING 32 in the
+# app repo). Now the scheduler evicts a priority-0 pod from that node instead,
+# and Karpenter places it elsewhere.
+prometheus-node-exporter:
+  priorityClassName: system-node-critical
