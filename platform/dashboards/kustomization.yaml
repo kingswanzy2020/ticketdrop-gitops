@@ -1,0 +1,41 @@
+# TicketDrop's dashboards, one ConfigMap each (bootstrap/dashboards.yaml).
+# Edit the JSON here, not in Grafana: the UI can't save them
+# (allowUiUpdates is false), and Grafana has no volume, so a change made there
+# would be gone on its next restart anyway. Every query names the data source
+# by the uid the stack gives it, prometheus, so it survives a rebuild;
+# validate.sh checks that.
+#
+#   ticketdrop-overview   the whole platform: requests, errors, p50/p95/p99,
+#                         nodes, CPU and memory
+#   ticketdrop-services   each service: rate, errors, latency, the event path
+#   ticketdrop-queues     SQS depth, oldest message and DLQs, from CloudWatch
+#                         through YACE (bootstrap/yace.yaml)
+#   ticketdrop-scaling    KEDA's replicas and Karpenter's nodes
+#
+# The cluster and node dashboards come with the stack
+# (grafana.defaultDashboardsEnabled), in Grafana's General folder.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+configMapGenerator:
+  # One per dashboard: each stays well under the 262144 bytes a client-side
+  # apply can keep in its annotation (DECISIONS 42).
+  - name: dashboard-ticketdrop-overview
+    files: [ticketdrop-overview.json]
+  - name: dashboard-ticketdrop-services
+    files: [ticketdrop-services.json]
+  - name: dashboard-ticketdrop-queues
+    files: [ticketdrop-queues.json]
+  - name: dashboard-ticketdrop-scaling
+    files: [ticketdrop-scaling.json]
+generatorOptions:
+  # Stable names: Argo CD updates each ConfigMap in place and the sidecar sees
+  # the change, rather than a new name per edit and a prune of the old one.
+  disableNameSuffixHash: true
+  labels:
+    # What Grafana's sidecar looks for (kube-prometheus-stack's default).
+    grafana_dashboard: "1"
+  annotations:
+    # The Grafana folder they go in (grafana.sidecar.dashboards.folderAnnotation
+    # in platform/kube-prometheus-stack/values.yaml).
+    grafana_folder: TicketDrop

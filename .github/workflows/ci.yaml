@@ -31,7 +31,8 @@ jobs:
         with:
           persist-credentials: false
       - name: tools
-        run: .github/scripts/install-tools.sh helm kubeconform shellcheck
+        # kubectl for kustomize: validate.sh builds the dashboards' ConfigMaps.
+        run: .github/scripts/install-tools.sh helm kubeconform kubectl shellcheck
       - name: shellcheck
         # The scripts that are run, not lib.sh on its own: alone it has no
         # shebang and its variables look unused. -x follows `source lib.sh`,
