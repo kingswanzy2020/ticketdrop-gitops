@@ -1,0 +1,31 @@
+# TicketDrop's Grafana dashboards on EKS, as ConfigMaps that kustomize builds
+# from the JSON in platform/dashboards. Grafana's sidecar loads every ConfigMap
+# labelled grafana_dashboard: "1", so nothing is clicked together in the UI and
+# a rebuilt cluster has them again.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana-dashboards
+  namespace: argocd
+  annotations:
+    # After the monitoring namespace (wave 0) and kube-prometheus-stack
+    # (wave 2), whose Grafana reads them.
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    # Deleting this app deletes what it installed, rather than leaving it behind.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/kingswanzy2020/ticketdrop-gitops.git
+    targetRevision: main
+    path: platform/dashboards
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5

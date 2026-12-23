@@ -1,0 +1,76 @@
+# YACE on EKS (bootstrap/yace.yaml). It signs as the role ticketdrop-yace,
+# handed to monitoring/yace by Pod Identity
+# (terraform/live/cluster/pod-identity.tf in the app repo): read CloudWatch
+# metrics and find resources by tag, nothing else. Its way out to AWS is in
+# platform/eks/monitoring.yaml.
+
+# Every object is named yace and its pod labelled app.kubernetes.io/name: yace,
+# which the Pod Identity association and the NetworkPolicy name.
+nameOverride: yace
+fullnameOverride: yace
+
+# A helm test Pod (busybox) that nothing here runs.
+testConnection: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+resources:
+  requests: { cpu: 10m, memory: 48Mi }
+  limits: { memory: 128Mi }
+
+# How often YACE asks CloudWatch, in seconds: in the background, whatever
+# Prometheus's scrape interval. SQS sends CloudWatch one data point a minute,
+# so asking more often gets nothing newer. At 60s it asks for 2,400 metrics
+# an hour, about 2.4 cents (DECISIONS 85 in the app repo).
+extraArgs:
+  scraping-interval: 60
+
+serviceMonitor:
+  enabled: true
+  # Prometheus would only read the same cached values more often.
+  interval: 60s
+  metricRelabelings:
+    # The queue's ARN and the account it's in, on every series: the
+    # dashboards use dimension_QueueName, and screenshots then carry no
+    # account ID. aws_sqs_info is one series per queue told apart only by its
+    # ARN, so it goes first, or dropping the ARN would merge them.
+    - sourceLabels: [__name__]
+      regex: aws_sqs_info
+      action: drop
+    - regex: name|account_id
+      action: labeldrop
+
+# The ten queues are found by their Project tag (default_tags in
+# terraform/live/cluster/main.tf). Each metric is the latest minute's
+# Maximum, from the last five minutes, since CloudWatch has SQS's numbers a
+# minute or more late. nilToZero shows an empty, idle queue as 0: CloudWatch
+# stops sending a queue's metrics after six hours with nothing in it.
+config: |-
+  apiVersion: v1alpha1
+  sts-region: us-east-1
+  discovery:
+    jobs:
+      - type: AWS/SQS
+        regions: [us-east-1]
+        searchTags:
+          - key: Project
+            value: ^ticketdrop$
+        period: 60
+        length: 300
+        nilToZero: true
+        metrics:
+          - name: ApproximateNumberOfMessagesVisible
+            statistics: [Maximum]
+          - name: ApproximateNumberOfMessagesNotVisible
+            statistics: [Maximum]
+          - name: ApproximateAgeOfOldestMessage
+            statistics: [Maximum]
+          - name: NumberOfMessagesSent
+            statistics: [Sum]

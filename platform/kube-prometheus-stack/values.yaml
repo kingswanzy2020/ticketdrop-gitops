@@ -24,3 +24,24 @@ coreDns: { enabled: false }
 # and Karpenter places it elsewhere.
 prometheus-node-exporter:
   priorityClassName: system-node-critical
+
+# Grafana's sidecar already loads, by the chart's defaults, every ConfigMap
+# labelled grafana_dashboard: "1" in any namespace, and the UI can't save over
+# them (allowUiUpdates: false). Ours come from platform/dashboards. The two
+# lines here only put each in the folder its grafana_folder annotation names:
+# the sidecar writes it into a directory of that name, and Grafana makes a
+# folder of each directory. A dashboard without one, like the stack's own,
+# stays in General. Each line does nothing without the other.
+grafana:
+  sidecar:
+    dashboards:
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
+
+# kube_node_labels carries only the labels named here. These let the scaling
+# dashboard count nodes by Karpenter NodePool and Spot or on-demand, and tell
+# them from the managed node group's.
+kube-state-metrics:
+  metricLabelsAllowlist:
+    - nodes=[karpenter.sh/nodepool,karpenter.sh/capacity-type,eks.amazonaws.com/nodegroup,node.kubernetes.io/instance-type]

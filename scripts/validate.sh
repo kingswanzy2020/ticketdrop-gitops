@@ -2,8 +2,8 @@
 # Lints the service chart and checks every manifest this repo installs against
 # the Kubernetes and CRD schemas, with no cluster:
 #   scripts/validate.sh
-# CI runs it on every PR (.github/workflows/ci.yaml). Needs helm, kubeconform
-# and the Helm repos cnpg, kedacore and traefik. The EKS-only charts are read
+# CI runs it on every PR (.github/workflows/ci.yaml). Needs helm, kubeconform,
+# kubectl (for kustomize), jq and the Helm repos cnpg, kedacore and traefik. The EKS-only charts are read
 # with --repo, so they need no helm repo add.
 
 source "$(dirname "$0")/lib.sh"
@@ -17,7 +17,7 @@ K8S_SCHEMAS=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/9367d
 # cert-manager and the Prometheus operator.
 CRDS_CATALOG=https://raw.githubusercontent.com/datreeio/CRDs-catalog/49729e49e8f062933e3716a26540d41b0cd0856c
 
-for t in helm kubeconform; do
+for t in helm kubeconform kubectl jq; do
   command -v "$t" >/dev/null || fail "$t is not installed"
 done
 
@@ -77,13 +77,21 @@ check "kc platform/karpenter/nodes"
 check "kc platform/front-door"
 # Not the folder: values.yaml beside it is the chart's, not a manifest.
 check "kc platform/external-secrets/cluster-secret-store.yaml"
+# The dashboards' ConfigMaps, as Argo CD builds them.
+check "kubectl kustomize platform/dashboards | kc -"
+# Each dashboard is JSON, and every query names the data source by the uid the
+# stack gives it. One exported from a Grafana carries that Grafana's own uid,
+# which a rebuilt cluster doesn't have, and its panels show no data.
+for d in platform/dashboards/*.json; do
+  check "jq -e '[.. | objects | .datasource? | objects | .uid] | length > 0 and all(. == \"prometheus\")' $d >/dev/null"
+done
 # Each chart version is written twice, here and in lib.sh for Docker Desktop; a
 # mismatch would run two versions.
 for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION karpenter:$KARPENTER_VERSION \
   aws-load-balancer-controller:$AWS_LOAD_BALANCER_CONTROLLER_VERSION \
   cert-manager:$CERT_MANAGER_VERSION external-dns:$EXTERNAL_DNS_VERSION \
   aws-ebs-csi-driver:$AWS_EBS_CSI_DRIVER_VERSION external-secrets:$EXTERNAL_SECRETS_VERSION \
-  kube-prometheus-stack:$KUBE_PROMETHEUS_STACK_VERSION; do
+  kube-prometheus-stack:$KUBE_PROMETHEUS_STACK_VERSION yace:$YACE_VERSION; do
   check "[ \"\$(grep -cx '      targetRevision: ${app#*:}' bootstrap/${app%%:*}.yaml)\" = 1 ]"
 done
 
@@ -106,6 +114,9 @@ check "helm template external-dns external-dns --repo https://kubernetes-sigs.gi
 check "helm template aws-ebs-csi-driver aws-ebs-csi-driver --repo https://kubernetes-sigs.github.io/aws-ebs-csi-driver --version $AWS_EBS_CSI_DRIVER_VERSION -n kube-system -f platform/aws-ebs-csi-driver/values.yaml | kc -"
 check "helm template external-secrets external-secrets --repo https://charts.external-secrets.io --version $EXTERNAL_SECRETS_VERSION -n external-secrets -f platform/external-secrets/values.yaml | kc -"
 check "helm template kube-prometheus-stack kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version $KUBE_PROMETHEUS_STACK_VERSION -n monitoring -f platform/kube-prometheus-stack/values.yaml | kc -"
+# --api-versions: the chart writes its ServiceMonitor only on a cluster that
+# has the CRD, which a render has not.
+check "helm template yace yet-another-cloudwatch-exporter --repo https://prometheus-community.github.io/helm-charts --version $YACE_VERSION -n monitoring -f platform/yace/values.yaml --api-versions monitoring.coreos.com/v1 | kc -"
 # On EKS a LoadBalancer Service with no class makes EKS's own controller create
 # a Classic Load Balancer that nothing here knows about. Traefik's must be the
 # one LoadBalancer, with the AWS Load Balancer Controller's class. grep -c reads
