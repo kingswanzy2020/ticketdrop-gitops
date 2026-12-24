@@ -80,3 +80,19 @@ spec:
         - ipBlock: { cidr: 172.20.0.1/32 }
       ports:
         - { protocol: TCP, port: 443 }
+---
+# Postgres may run only on the managed nodes (platform/postgres/eks/cluster.yaml),
+# and by wave 4 the controllers before it have filled their 17 pods each. At
+# the default priority 0 it waited there for good, as nothing was lower
+# (TROUBLESHOOTING 35 in the app repo). Above 0, the scheduler evicts a
+# controller from a managed node for it, and Karpenter places that controller
+# elsewhere. Below EKS's own system-cluster-critical, so it never pushes out
+# CoreDNS, Karpenter or the AWS DaemonSets.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: ticketdrop-data
+value: 1000000
+globalDefault: false
+description: Postgres, which only the managed nodes may run.
+

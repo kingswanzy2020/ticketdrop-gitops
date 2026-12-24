@@ -46,6 +46,9 @@ spec:
           - matchExpressions:
               - key: karpenter.sh/nodepool
                 operator: DoesNotExist
+  # On every pod CloudNativePG makes, the initdb job's included: room on a
+  # full managed node (platform/eks/data.yaml).
+  priorityClassName: ticketdrop-data
 
   # gp3, encrypted, made in the zone the pod is scheduled to, and deleted with
   # the claim (platform/aws-ebs-csi-driver/values.yaml). It can grow.
