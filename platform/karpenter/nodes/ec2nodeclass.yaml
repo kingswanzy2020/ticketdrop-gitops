@@ -21,3 +21,14 @@ spec:
   securityGroupSelectorTerms:
     - tags:
         karpenter.sh/discovery: ticketdrop
+  # With prefix delegation (the vpc-cni add-on in
+  # ticketdrop/terraform/live/cluster/eks.tf) a node's addresses no longer
+  # limit its pods, but Karpenter doesn't know that and would still count one
+  # address a pod: 8 pods on a c6g.medium, 5 of them DaemonSets. These set
+  # the limit instead, the lower of the two: 20 a vCPU, so 20 on a 1-vCPU
+  # node and 80 on a 4-vCPU one, never above EKS's 110. Each pod allowed
+  # reserves 11Mi of the node's memory, so 110 on a 2 GiB node would leave
+  # next to nothing (DECISIONS 86 in the app repo).
+  kubelet:
+    maxPods: 110
+    podsPerCore: 20
