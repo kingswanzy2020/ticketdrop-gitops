@@ -9,9 +9,9 @@ metadata:
   name: yace
   namespace: argocd
   annotations:
-    # After kube-prometheus-stack (wave 2): the chart writes its ServiceMonitor
+    # After kube-prometheus-stack (wave 3): the chart writes its ServiceMonitor
     # only when the cluster already has the CRD.
-    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-wave: "4"
   finalizers:
     # Deleting this app deletes what it installed, rather than leaving it behind.
     - resources-finalizer.argocd.argoproj.io

@@ -9,8 +9,12 @@ metadata:
   namespace: argocd
   annotations:
     # After the monitoring namespace and its NetworkPolicies (wave 0), and
-    # before the services (wave 5), whose ServiceMonitors need its CRD.
-    argocd.argoproj.io/sync-wave: "2"
+    # before the services (wave 5), whose ServiceMonitors need its CRD. Wave
+    # 3, with karpenter-nodes, not 2: the managed nodes are full by then, and
+    # Prometheus, Alertmanager and the admission Job wait for a Karpenter
+    # node. In wave 2 root waited for them before making the NodePool, so
+    # they never got one (TROUBLESHOOTING 34 in the app repo).
+    argocd.argoproj.io/sync-wave: "3"
   finalizers:
     # Deleting this app deletes what it installed, rather than leaving it behind.
     - resources-finalizer.argocd.argoproj.io
