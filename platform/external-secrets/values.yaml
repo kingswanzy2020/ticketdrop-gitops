@@ -13,3 +13,19 @@ processClusterPushSecret: false
 crds:
   createPushSecret: false
   createClusterPushSecret: false
+
+# Requests from what each pod used on 25 December (most over six hours:
+# controller 40Mi, webhook 32Mi, cert-controller 56Mi), so the scheduler and
+# Karpenter count them; without, all three were BestEffort. Memory limits at
+# twice the request; no CPU limit, so they are never throttled.
+resources:
+  requests: { cpu: 10m, memory: 64Mi }
+  limits: { memory: 128Mi }
+webhook:
+  resources:
+    requests: { cpu: 10m, memory: 48Mi }
+    limits: { memory: 96Mi }
+certController:
+  resources:
+    requests: { cpu: 10m, memory: 80Mi }
+    limits: { memory: 160Mi }
