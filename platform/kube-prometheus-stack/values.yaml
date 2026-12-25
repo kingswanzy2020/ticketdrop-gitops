@@ -27,6 +27,12 @@ prometheusOperator:
   resources:
     requests: { cpu: 10m, memory: 48Mi }
     limits: { memory: 96Mi }
+  # The config-reloader sidecar the operator adds to Prometheus and
+  # Alertmanager; it used at most 13Mi on 25 December.
+  prometheusConfigReloader:
+    resources:
+      requests: { cpu: 10m, memory: 24Mi }
+      limits: { memory: 48Mi }
 
 # EKS runs these on its own control plane, out of reach: scraping them would
 # only leave targets down.
