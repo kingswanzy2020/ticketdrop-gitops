@@ -2,7 +2,7 @@
 # image.tag is the app commit released to ECR. release.yaml's bump job sets
 # it; Docker Desktop's values keep tag: dev.
 image:
-  tag: d41334e6483fa6e222087879c64b79d6fad4db10
+  tag: d8a79b4fac65094c2501670ee6799e34665ead62
 # The payments-db Secret comes from Secrets Manager (templates/externalsecret.yaml).
 externalSecret:
   enabled: true
