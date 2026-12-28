@@ -79,6 +79,8 @@ check "kc platform/front-door"
 check "kc platform/external-secrets/cluster-secret-store.yaml"
 # The dashboards' ConfigMaps, as Argo CD builds them.
 check "kubectl kustomize platform/dashboards | kc -"
+# The alert rules, as Argo CD builds them.
+check "kubectl kustomize platform/alerts | kc -"
 # Each dashboard is JSON, and every query names the data source by the uid the
 # stack gives it. One exported from a Grafana carries that Grafana's own uid,
 # which a rebuilt cluster doesn't have, and its panels show no data.
