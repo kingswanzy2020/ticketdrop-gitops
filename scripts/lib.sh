@@ -22,6 +22,8 @@ AWS_EBS_CSI_DRIVER_VERSION=2.69.0
 EXTERNAL_SECRETS_VERSION=2.15.0
 KUBE_PROMETHEUS_STACK_VERSION=96.9.0
 YACE_VERSION=0.39.1
+TEMPO_VERSION=3.2.2
+OTEL_COLLECTOR_VERSION=0.185.0
 
 # Install order: each release brings its own NetworkPolicy before default-deny.
 SVCS="catalog inventory orders payments fulfillment notifications scheduler gateway web"

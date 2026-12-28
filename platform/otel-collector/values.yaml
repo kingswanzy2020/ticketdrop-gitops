@@ -1,0 +1,74 @@
+# The OpenTelemetry Collector on EKS (bootstrap/otel-collector.yaml). The
+# services send OTLP over gRPC to otel-collector.monitoring:4317; the way in
+# is otel-collector-from-services in platform/eks/monitoring.yaml.
+
+# Every object is named otel-collector and its pod labelled
+# app.kubernetes.io/name: otel-collector, which the NetworkPolicy names.
+nameOverride: otel-collector
+fullnameOverride: otel-collector
+
+# One pod for the cluster, not one on every node: it only relays traces.
+mode: deployment
+replicaCount: 1
+
+# The smaller of the two usual builds; it has every component used here.
+image:
+  repository: otel/opentelemetry-collector-k8s
+
+# Traces only. A null removes one of the chart's defaults.
+config:
+  receivers:
+    otlp:
+      protocols:
+        http: null
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  exporters:
+    debug: null
+    otlp_grpc:
+      endpoint: tempo:4317
+      # Plain gRPC, inside the namespace.
+      tls: { insecure: true }
+      # Batching belongs to the exporter's queue now: the batch processor, the
+      # chart's default, is deprecated. Spans wait at most a second.
+      sending_queue:
+        batch:
+          flush_timeout: 1s
+  processors:
+    batch: null
+    # memory_limiter is the chart's own: it refuses new spans near 80% of the
+    # memory limit, so senders retry instead of the pod being killed.
+  service:
+    pipelines:
+      logs: null
+      metrics: null
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter]
+        exporters: [otlp_grpc]
+
+ports:
+  otlp-http: { enabled: false }
+  jaeger-compact: { enabled: false }
+  jaeger-thrift: { enabled: false }
+  jaeger-grpc: { enabled: false }
+  zipkin: { enabled: false }
+
+# It used at most 126Mi in a local run of 50,000 spans.
+resources:
+  requests: { cpu: 25m, memory: 144Mi }
+  limits: { memory: 288Mi }
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+# It never calls the Kubernetes API.
+serviceAccount:
+  automountServiceAccountToken: false

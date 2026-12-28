@@ -9,11 +9,13 @@
 #   kube-state-metrics,
 #   Grafana
 #   every pod            in from and out to each other: Prometheus scrapes the
-#                        stack, sends alerts to Alertmanager, Grafana reads both
+#                        stack, sends alerts to Alertmanager, Grafana reads
+#                        both and Tempo, the collector sends to Tempo
 #   operator             in from the Kubernetes API on 10250: its webhooks
 #   Prometheus           out to the services' admin port (9090) in ticketdrop
 #                        out to the nodes: kubelet (10250), node-exporter (9100)
 #                        and the API servers' own addresses (443)
+#   collector            in from the services in ticketdrop on 4317: traces
 #   YACE                 out to the Pod Identity agent, and to CloudWatch and
 #                        the tagging API over the internet (443)
 #
@@ -140,6 +142,26 @@ spec:
         - { protocol: TCP, port: 10250 }
         - { protocol: TCP, port: 9100 }
         - { protocol: TCP, port: 443 }
+---
+# The services' traces, OTLP over gRPC. This is the way in; each service's way
+# out is in charts/service (networkPolicy.external).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: otel-collector-from-services
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: otel-collector
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ticketdrop
+      ports:
+        - { protocol: TCP, port: 4317 }
 ---
 # YACE's credentials come from the Pod Identity agent on each node, and its
 # calls go to CloudWatch and the Resource Groups Tagging API, through the NAT

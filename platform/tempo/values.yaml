@@ -1,0 +1,47 @@
+# Tempo on EKS (bootstrap/tempo.yaml): one pod that receives, stores and
+# searches traces. The collector sends to tempo:4317 and Grafana reads from
+# tempo:3200, both allowed by allow-within-namespace in
+# platform/eks/monitoring.yaml.
+tempo:
+  # Long enough to find an order's trace in the same session.
+  retention: 1h
+  # Anonymous usage reports to Grafana Labs, which the namespace's policies
+  # would block anyway.
+  reportingEnabled: false
+  # OTLP over gRPC only, from the collector. The chart's Service still lists
+  # Jaeger's and Zipkin's ports, but nothing listens on them.
+  receivers:
+    jaeger:
+      protocols: { grpc: null, thrift_binary: null, thrift_compact: null, thrift_http: null }
+    otlp:
+      protocols:
+        http: null
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  extraEnv:
+    # Go frees memory harder as it nears this, before the limit kills the pod.
+    - name: GOMEMLIMIT
+      value: 410MiB
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
+  extraVolumeMounts:
+    - name: traces
+      mountPath: /var/tempo
+
+# No EBS volume, as for Prometheus: a restart loses the traces, and aws-down
+# has no disk to wait for. The size limit keeps it from filling the node.
+persistence:
+  enabled: false
+extraVolumes:
+  - name: traces
+    emptyDir: { sizeLimit: 2Gi }
+
+securityContext:
+  seccompProfile: { type: RuntimeDefault }
+
+# It never calls the Kubernetes API.
+serviceAccount:
+  automountServiceAccountToken: false
