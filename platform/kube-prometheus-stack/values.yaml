@@ -12,12 +12,64 @@ prometheus:
     # Every ServiceMonitor in every namespace, not only those labelled with
     # this release: the services' come from charts/service, in ticketdrop.
     serviceMonitorSelectorNilUsesHelmValues: false
+    # Every PrometheusRule, not only those labelled with this release
+    # (release: kube-prometheus-stack): ours come from platform/alerts. The
+    # chart already reads rules in every namespace.
+    ruleSelectorNilUsesHelmValues: false
     # It grows with the series it holds, over a session.
     resources:
       requests: { cpu: 100m, memory: 512Mi }
       limits: { memory: 1Gi }
 
+# KubeCPUOvercommit and KubeMemoryOvercommit fire when the requests wouldn't
+# fit on the nodes left after one is lost. Here that is by design: the managed
+# nodes run near full by requests, and Karpenter adds a node for any pod left
+# Pending, so both would fire on every build.
+defaultRules:
+  disabled: { KubeCPUOvercommit: true, KubeMemoryOvercommit: true }
+
 alertmanager:
+  # This replaces the chart's whole default, so its "null" receiver, its
+  # Watchdog route and its inhibit_rules are written out again below.
+  config:
+    global:
+      resolve_timeout: 5m
+    # One notification per alert and queue.
+    route:
+      receiver: ticketdrop
+      group_by:
+        - alertname
+        - queue
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        # Watchdog is a continuously firing heartbeat alert.
+        # Send it to null rather than generating notifications.
+        - receiver: "null"
+          matchers:
+            - alertname = "Watchdog"
+    receivers:
+      # Not yet sent anywhere: the alerts are only listed in Alertmanager.
+      # A webhook or Slack here would also need an egress policy out of
+      # monitoring (platform/eks/monitoring.yaml), which denies it now.
+      - name: ticketdrop
+      # Watchdog always fires, to show the pipeline works; it's dropped here.
+      - name: "null"
+    # The chart's own: a critical alert hides the warning and info ones with
+    # the same name and namespace, a warning hides the info ones, and
+    # InfoInhibitor hides info alerts in its namespace.
+    inhibit_rules:
+      - source_matchers: ['severity = critical']
+        target_matchers: ['severity =~ warning|info']
+        equal: [namespace, alertname]
+      - source_matchers: ['severity = warning']
+        target_matchers: ['severity = info']
+        equal: [namespace, alertname]
+      - source_matchers: ['alertname = InfoInhibitor']
+        target_matchers: ['severity = info']
+        equal: [namespace]
+      - target_matchers: ['alertname = InfoInhibitor']
   alertmanagerSpec:
     resources:
       requests: { cpu: 10m, memory: 32Mi }

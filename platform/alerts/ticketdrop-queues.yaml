@@ -1,0 +1,70 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ticketdrop-queues
+  namespace: monitoring
+spec:
+  groups:
+    - name: ticketdrop-queues
+      rules:
+
+        # CRITICAL:
+        # A message has reached a Dead Letter Queue (DLQ).
+        # DLQ messages generally require manual investigation
+        # and redrive; they do not disappear automatically.
+        - alert: TicketDropDeadLetter
+          expr: |
+            label_replace(
+              max by (dimension_QueueName) (
+                aws_sqs_approximate_number_of_messages_visible_maximum{
+                  dimension_QueueName=~".*-dlq"
+                }
+              ) > 0,
+              "queue", "$1", "dimension_QueueName", "(.*)"
+            )
+          labels:
+            severity: critical
+          annotations:
+            summary: "Messages detected in TicketDrop DLQ: {{ $labels.queue }}"
+            description: |
+              The queue {{ $labels.queue }} contains visible dead-letter
+              messages. Investigate the original processing failure,
+              inspect the messages, and redrive or resolve them manually.
+
+        # WARNING:
+        # The oldest message in a normal queue has been waiting
+        # for more than 120 seconds for at least 2 minutes.
+        - alert: TicketDropQueueBacklog
+          expr: |
+            label_replace(
+              aws_sqs_approximate_age_of_oldest_message_maximum{
+                dimension_QueueName!~".*-dlq"
+              } > 120,
+              "queue", "$1", "dimension_QueueName", "(.*)"
+            )
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "TicketDrop queue backlog: {{ $labels.queue }}"
+            description: |
+              The oldest message in {{ $labels.queue }} has been waiting
+              for more than 120 seconds. Check consumer pod health,
+              processing errors, KEDA scaling, and SQS message throughput.
+
+        # OPTIONAL:
+        # Detect when the YACE-exported SQS age metric disappears.
+        # This can indicate that YACE stopped scraping/exporting
+        # SQS CloudWatch metrics.
+        - alert: TicketDropSQSMetricMissing
+          expr: |
+            absent(aws_sqs_approximate_age_of_oldest_message_maximum)
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "TicketDrop SQS metrics are missing"
+            description: |
+              Prometheus cannot find the expected SQS oldest-message-age
+              metric for 10 minutes. Check the YACE pod, its configuration,
+              AWS IAM permissions, CloudWatch access, and scrape target.
