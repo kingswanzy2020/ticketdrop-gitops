@@ -93,7 +93,8 @@ for app in cnpg:$CNPG_VERSION keda:$KEDA_VERSION traefik:$TRAEFIK_VERSION karpen
   aws-load-balancer-controller:$AWS_LOAD_BALANCER_CONTROLLER_VERSION \
   cert-manager:$CERT_MANAGER_VERSION external-dns:$EXTERNAL_DNS_VERSION \
   aws-ebs-csi-driver:$AWS_EBS_CSI_DRIVER_VERSION external-secrets:$EXTERNAL_SECRETS_VERSION \
-  kube-prometheus-stack:$KUBE_PROMETHEUS_STACK_VERSION yace:$YACE_VERSION; do
+  kube-prometheus-stack:$KUBE_PROMETHEUS_STACK_VERSION yace:$YACE_VERSION \
+  tempo:$TEMPO_VERSION otel-collector:$OTEL_COLLECTOR_VERSION; do
   check "[ \"\$(grep -cx '      targetRevision: ${app#*:}' bootstrap/${app%%:*}.yaml)\" = 1 ]"
 done
 
@@ -119,6 +120,8 @@ check "helm template kube-prometheus-stack kube-prometheus-stack --repo https://
 # --api-versions: the chart writes its ServiceMonitor only on a cluster that
 # has the CRD, which a render has not.
 check "helm template yace yet-another-cloudwatch-exporter --repo https://prometheus-community.github.io/helm-charts --version $YACE_VERSION -n monitoring -f platform/yace/values.yaml --api-versions monitoring.coreos.com/v1 | kc -"
+check "helm template tempo tempo --repo https://grafana-community.github.io/helm-charts --version $TEMPO_VERSION -n monitoring -f platform/tempo/values.yaml | kc -"
+check "helm template otel-collector opentelemetry-collector --repo https://open-telemetry.github.io/opentelemetry-helm-charts --version $OTEL_COLLECTOR_VERSION -n monitoring -f platform/otel-collector/values.yaml | kc -"
 # On EKS a LoadBalancer Service with no class makes EKS's own controller create
 # a Classic Load Balancer that nothing here knows about. Traefik's must be the
 # one LoadBalancer, with the AWS Load Balancer Controller's class. grep -c reads

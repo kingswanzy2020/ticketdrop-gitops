@@ -117,6 +117,13 @@ prometheus-node-exporter:
 # Grafana makes a folder of each directory. A dashboard without one, like the
 # stack's own, stays in General. Each line does nothing without the other.
 grafana:
+  # Tempo, for traces (bootstrap/tempo.yaml). Prometheus stays the default.
+  additionalDataSources:
+    - name: Tempo
+      type: tempo
+      uid: tempo
+      access: proxy
+      url: http://tempo.monitoring:3200
   resources:
     requests: { cpu: 50m, memory: 384Mi }
     limits: { memory: 640Mi }
