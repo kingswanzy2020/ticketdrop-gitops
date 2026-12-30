@@ -10,9 +10,11 @@ env:
   AWS_ACCESS_KEY_ID: null
   AWS_SECRET_ACCESS_KEY: null
   EVENTS_QUEUE_URL: "https://sqs.us-east-1.amazonaws.com/{{ .Values.aws.accountID }}/notifications-events"
+  # Traces go to the collector; without this setting tracing is off (DECISIONS 88).
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.monitoring:4317"
 networkPolicy:
   # A list replaces the whole list, so each peer is named again; aws replaces goaws.
-  externalCalls: [aws]
+  externalCalls: [aws, otel-collector]
 # Only a consumer, with no database: 0 when idle, up to 5.
 autoscaling:
   enabled: true

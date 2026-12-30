@@ -9,6 +9,11 @@ image:
 route:
   enabled: true
   hostname: shop.kahmedt.com
+env:
+  # Traces go to the collector; without this setting tracing is off (DECISIONS 88).
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.monitoring:4317"
+networkPolicy:
+  externalCalls: [otel-collector]
 # Prometheus scrapes /metrics on the admin port (templates/servicemonitor.yaml).
 serviceMonitor:
   enabled: true
