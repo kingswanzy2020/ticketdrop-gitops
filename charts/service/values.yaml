@@ -96,6 +96,12 @@ networkPolicy:
         - cidr: 0.0.0.0/0
           except: [10.40.0.0/16, 172.20.0.0/16, 169.254.0.0/16]
           port: 443
+    # EKS only: the OpenTelemetry Collector, for traces.
+    otel-collector:
+      namespace: monitoring
+      podLabels:
+        app.kubernetes.io/name: otel-collector
+      port: 4317
 
 probes:
   startup:

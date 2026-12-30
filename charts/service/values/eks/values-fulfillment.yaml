@@ -13,12 +13,14 @@ env:
   # ApplicationSet sets aws.accountID, so no account number is written here.
   EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:{{ .Values.aws.accountID }}:ticketdrop-events"
   EVENTS_QUEUE_URL: "https://sqs.us-east-1.amazonaws.com/{{ .Values.aws.accountID }}/fulfillment-events"
+  # Traces go to the collector; without this setting tracing is off (DECISIONS 88).
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.monitoring:4317"
 # The fulfillment-db Secret comes from Secrets Manager (templates/externalsecret.yaml).
 externalSecret:
   enabled: true
 networkPolicy:
   # A list replaces the whole list, so each peer is named again; aws replaces goaws.
-  externalCalls: [postgres, aws]
+  externalCalls: [postgres, aws, otel-collector]
 # Scaling as on Docker Desktop: 0 to 5 at 100 messages a pod (DECISIONS 55).
 autoscaling:
   auth:

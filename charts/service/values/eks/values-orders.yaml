@@ -16,9 +16,11 @@ env:
   # ApplicationSet sets aws.accountID, so no account number is written here.
   EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:{{ .Values.aws.accountID }}:ticketdrop-events"
   EVENTS_QUEUE_URL: "https://sqs.us-east-1.amazonaws.com/{{ .Values.aws.accountID }}/orders-events"
+  # Traces go to the collector; without this setting tracing is off (DECISIONS 88).
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.monitoring:4317"
 networkPolicy:
   # A list replaces the whole list, so each peer is named again; aws replaces goaws.
-  externalCalls: [postgres, aws]
+  externalCalls: [postgres, aws, otel-collector]
 # It serves the buy, so never below its 2 pods; DECISIONS 57 has no
 # connections for a third, so not above them either.
 autoscaling:
