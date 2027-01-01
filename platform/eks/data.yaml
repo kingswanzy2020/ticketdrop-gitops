@@ -5,6 +5,8 @@
 #   Postgres pods   in from ticketdrop on 5432: the services
 #                   in from the CloudNativePG operator on 8000 (each
 #                   instance's status) and 5432
+#                   in and out between the instances on 5432 (replication)
+#                   and 8000
 #                   out to CoreDNS and the Kubernetes API
 #
 # cnpg.io/cluster: pg also selects the initdb job's pod, which needs the same
