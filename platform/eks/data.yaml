@@ -74,12 +74,25 @@ spec:
       ports:
         - { protocol: TCP, port: 8000 }
         - { protocol: TCP, port: 5432 }
+    # This policy allows the two instances to reach eachother for data replication
+    - from:
+        - podSelector: { matchLabels: { cnpg.io/cluster: pg } }
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 8000 }
   egress:
     # The instance manager watches its Cluster and Secrets through the API.
     - to:
         - ipBlock: { cidr: 172.20.0.1/32 }
       ports:
         - { protocol: TCP, port: 443 }
+    # This allows the two instances to replicate data easily within the same namespace
+    - to:
+        - podSelector: { matchLabels: { cnpg.io/cluster: pg } }
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 8000 }
+
 ---
 # Postgres may run only on the managed nodes (platform/postgres/eks/cluster.yaml),
 # and by wave 4 the controllers before it have filled their 17 pods each. At
@@ -95,4 +108,3 @@ metadata:
 value: 1000000
 globalDefault: false
 description: Postgres, which only the managed nodes may run.
-
