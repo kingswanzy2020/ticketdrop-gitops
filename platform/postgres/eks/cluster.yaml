@@ -29,6 +29,16 @@ spec:
   postgresql:
     parameters:
       shared_buffers: "256MB"
+      # A node that dies says no goodbye, and Linux asks about a silent client
+      # only after two hours. Until then Postgres keeps its connection, and any
+      # lock it holds: the scheduler's leadership lock among them. Ask after 30
+      # seconds, then every 10, and give up after 3 with no answer: a minute.
+      tcp_keepalives_idle: "30"
+      tcp_keepalives_interval: "10"
+      tcp_keepalives_count: "3"
+      # The same minute for a client that died with an answer on its way to it,
+      # which the three above do not cover.
+      tcp_user_timeout: "60s"
     pg_hba:
       - hostssl sameuser all all scram-sha-256
       - host all all all reject
