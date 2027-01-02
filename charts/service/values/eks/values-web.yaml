@@ -10,7 +10,6 @@ route:
   enabled: true
   hostname: shop.kahmedt.com
 env:
-  API_URL: gateway:8080
   # Traces go to the collector; without this setting tracing is off (DECISIONS 88).
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.monitoring:4317"
 networkPolicy:
